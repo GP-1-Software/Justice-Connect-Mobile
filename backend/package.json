@@ -1,0 +1,22 @@
+{
+  "name": "justice-connect-backend",
+  "version": "1.0.0",
+  "description": "Backend for JusticeAI (legal chatbot) using Gemini",
+  "type": "module",
+  "main": "server.js",
+  "scripts": {
+    "dev": "node server.js"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.81.1",
+    "axios": "^1.6.0",
+    "cheerio": "^1.0.0-rc.12",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.5",
+    "express": "^4.19.2",
+    "jsonwebtoken": "^9.0.2",
+    "node-fetch": "^3.3.2",
+    "openai": "^6.9.0",
+    "pg": "^8.16.3"
+  }
+}

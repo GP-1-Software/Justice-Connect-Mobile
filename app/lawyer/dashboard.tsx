@@ -1,4 +1,5 @@
 import { useTheme } from '@/contexts/ThemeContext';
+import { useUnreadCount } from '@/hooks/useNotifications';
 import { supabase } from '@/lib/supabase';
 import { Cairo_400Regular, Cairo_700Bold, Cairo_800ExtraBold, useFonts } from '@expo-google-fonts/cairo';
 import { Ionicons } from '@expo/vector-icons';
@@ -34,6 +35,9 @@ export default function LawyerDashboard() {
     upcomingAppointments: 0,
     completedCases: 0,
   });
+
+  // Get unread notifications count
+  const unreadCount = useUnreadCount(userData?.lawyer_id, 'lawyer');
 
   const loadStats = async () => {
     if (!userData?.lawyer_id) return;
@@ -255,6 +259,19 @@ export default function LawyerDashboard() {
         <View style={styles.headerRight}>
           <TouchableOpacity
             style={[styles.iconButton, { backgroundColor: isDark ? '#374151' : '#f3f4f6' }]}
+            onPress={() => router.push('/lawyer/notifications')}
+          >
+            <Ionicons name="notifications" size={20} color={colors.text} />
+            {unreadCount > 0 && (
+              <View style={styles.notificationBadge}>
+                <Text style={styles.notificationBadgeText}>
+                  {unreadCount > 99 ? '99+' : unreadCount}
+                </Text>
+              </View>
+            )}
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[styles.iconButton, { backgroundColor: isDark ? '#374151' : '#f3f4f6' }]}
             onPress={toggleTheme}
           >
             <Ionicons name={isDark ? 'sunny' : 'moon'} size={20} color={colors.text} />
@@ -446,6 +463,27 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     justifyContent: 'center',
     alignItems: 'center',
+    position: 'relative',
+  },
+  notificationBadge: {
+    position: 'absolute',
+    top: -2,
+    right: -2,
+    backgroundColor: '#ef4444',
+    borderRadius: 10,
+    minWidth: 20,
+    height: 20,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 5,
+    borderWidth: 2,
+    borderColor: '#fff',
+  },
+  notificationBadgeText: {
+    color: '#fff',
+    fontSize: 10,
+    fontFamily: 'Cairo_700Bold',
+    textAlign: 'center',
   },
   overlay: {
     flex: 1,

@@ -1,9 +1,9 @@
 import { useTheme } from '@/contexts/ThemeContext';
 import { supabase } from '@/lib/supabase';
 import {
-    addReplyToTicket,
-    createSupportTicket,
-    getSupportTickets,
+  addReplyToTicket,
+  createSupportTicket,
+  getSupportTickets,
 } from '@/services/supportApi';
 import { Cairo_400Regular, Cairo_700Bold, useFonts } from '@expo-google-fonts/cairo';
 import { Ionicons } from '@expo/vector-icons';
@@ -12,16 +12,16 @@ import { useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import React, { useEffect, useState } from 'react';
 import {
-    ActivityIndicator,
-    Alert,
-    Modal,
-    RefreshControl,
-    ScrollView,
-    StyleSheet,
-    Text,
-    TextInput,
-    TouchableOpacity,
-    View,
+  ActivityIndicator,
+  Alert,
+  Modal,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
 } from 'react-native';
 
 interface Ticket {
@@ -114,10 +114,10 @@ export default function SupportTickets() {
             ? `user_id=eq.${userData.user_id}`
             : `lawyer_id=eq.${userData.lawyer_id}`
         },
-        (payload) => {
+        (payload: any) => {
           console.log('Ticket updated:', payload);
           fetchTickets(userData);
-          if (selectedTicket && payload.new && payload.new.ticket_id === selectedTicket.ticket_id) {
+          if (selectedTicket && payload.new && (payload.new as Ticket).ticket_id === selectedTicket.ticket_id) {
             setSelectedTicket(payload.new as Ticket);
           }
         }

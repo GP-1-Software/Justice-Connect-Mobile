@@ -435,10 +435,6 @@ export default function Calendar() {
                 <Text style={[styles.legendText, { color: colors.textSecondary }]}>مؤكد</Text>
               </View>
               <View style={styles.legendItem}>
-                <View style={[styles.legendDot, { backgroundColor: '#10b981' }]} />
-                <Text style={[styles.legendText, { color: colors.textSecondary }]}>مكتمل</Text>
-              </View>
-              <View style={styles.legendItem}>
                 <View style={[styles.legendDot, { backgroundColor: '#ef4444' }]} />
                 <Text style={[styles.legendText, { color: colors.textSecondary }]}>ملغي</Text>
               </View>

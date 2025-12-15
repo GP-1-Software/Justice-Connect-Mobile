@@ -1,16 +1,15 @@
-import { useState, useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
-    getUserConversations,
+    broadcastTyping,
     getConversationMessages,
-    sendMessage,
+    getUserConversations,
     markMessagesAsRead,
+    sendMessage,
+    subscribeToConversations,
     subscribeToMessages,
     subscribeToMessageUpdates,
-    subscribeToConversations,
-    unsubscribeFromChannel,
     subscribeToTyping,
-    broadcastTyping,
-    getOrCreateConversation
+    unsubscribeFromChannel
 } from '../services/messageService';
 
 export const useMessages = (userId, userType) => {
@@ -48,7 +47,16 @@ export const useMessages = (userId, userType) => {
         try {
             setLoading(true);
             const data = await getConversationMessages(conversationId);
-            setMessages(data);
+            
+            // Filter out messages deleted by current user
+            const userKey = `${userId}_${userType}`;
+            const filteredMessages = data.filter(msg => {
+                const deletedFor = msg.deleted_for || [];
+                return !deletedFor.includes(userKey);
+            });
+            
+            console.log(`Filtered messages: ${data.length} -> ${filteredMessages.length}`);
+            setMessages(filteredMessages);
             setError(null);
 
             // Mark messages as read
@@ -190,6 +198,9 @@ export const useMessages = (userId, userType) => {
         // Subscribe to new messages
         messageChannel.current = subscribeToMessages(conversationId, (newMessage) => {
             console.log('New message received:', newMessage);
+            
+            // Don't filter real-time messages - they are new messages sent after opening the conversation
+            // Old deleted messages are already filtered when loading the conversation
             
             // Play receive sound if message is from other user
             if (newMessage.sender_id !== parseInt(userId) || newMessage.sender_type !== userType) {

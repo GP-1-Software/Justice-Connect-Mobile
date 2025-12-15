@@ -8,6 +8,7 @@ import { StatusBar } from 'expo-status-bar';
 import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
+  AppState,
   FlatList,
   Image,
   KeyboardAvoidingView,
@@ -18,6 +19,7 @@ import {
   TouchableOpacity,
   View
 } from 'react-native';
+import { supabase } from '../../lib/supabase';
 
 // Simple message service functions
 const API_BASE_URL = process.env.EXPO_PUBLIC_API_URL || 'http://192.168.1.10:5000';
@@ -36,7 +38,41 @@ const getOrCreateConversation = async (
     });
     if (!response.ok) throw new Error('Failed to create conversation');
     const data = await response.json();
-    return data.conversation;
+    const conversation = data.conversation;
+    
+    // Check if this conversation was previously deleted by current user
+    const deletedFor = conversation.deleted_for || [];
+    const wasDeletedByMe = deletedFor.some((d: any) => 
+      d.user_id == participant1_id && d.user_type === participant1_type
+    );
+    
+    if (wasDeletedByMe) {
+      console.log('⚠️ Conversation was previously deleted by current user');
+      console.log('⚠️ Old messages will still appear until backend implements hard delete');
+      console.log('⚠️ Conversation ID:', conversation.conversation_id);
+      
+      // TODO: Backend should handle this - either:
+      // 1. Delete all messages when conversation is deleted
+      // 2. Filter out deleted conversations in get-or-create endpoint
+      // 3. Provide a restore endpoint that clears old messages
+      
+      // For now, just remove from deleted_for so it appears in the list
+      try {
+        await fetch(`${API_BASE_URL}/api/messages/conversations/${conversation.conversation_id}/delete`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            user_id: participant1_id,
+            user_type: participant1_type,
+            restore: true, // Signal to backend to remove from deleted_for instead of adding
+          }),
+        });
+      } catch (err) {
+        console.error('Failed to restore conversation:', err);
+      }
+    }
+    
+    return conversation;
   } catch (error) {
     console.error('Error creating conversation:', error);
     return null;
@@ -107,7 +143,21 @@ const getUserConversations = async (userId: number, userType: string) => {
     const data = JSON.parse(responseText);
     console.log('Conversations parsed data:', data);
     console.log('Number of conversations:', data.conversations?.length || 0);
-    return data.conversations || [];
+    
+    // Filter out deleted messages from last_message
+    const userKey = `${userId}_${userType}`;
+    const conversations = (data.conversations || []).map((conv: any) => {
+      if (conv.last_message) {
+        const deletedFor = conv.last_message.deleted_for || [];
+        if (deletedFor.includes(userKey)) {
+          // This message was deleted by current user, remove it
+          return { ...conv, last_message: null };
+        }
+      }
+      return conv;
+    });
+    
+    return conversations;
   } catch (error: any) {
     if (error.name === 'AbortError') {
       console.error('Conversations request timeout after 10 seconds');
@@ -129,6 +179,7 @@ export default function LawyerMessages() {
   const [searchTerm, setSearchTerm] = useState('');
   const [searchResults, setSearchResults] = useState<any[]>([]);
   const [searchLoading, setSearchLoading] = useState(false);
+  const [refreshKey, setRefreshKey] = useState(0);
 
   const [fontsLoaded] = useFonts({
     Cairo_400Regular,
@@ -141,8 +192,113 @@ export default function LawyerMessages() {
 
   useEffect(() => {
     if (userData) {
+      console.log('Loading conversations, refreshKey:', refreshKey);
       loadConversations();
     }
+  }, [userData, refreshKey]);
+
+  // Listen for app state changes to reload conversations
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', (nextAppState: any) => {
+      if (nextAppState === 'active' && userData) {
+        console.log('App became active, refreshing conversations');
+        setRefreshKey(prev => prev + 1);
+      }
+    });
+
+    return () => {
+      subscription?.remove();
+    };
+  }, [userData]);
+
+
+  // Real-time subscription for new messages and conversation changes
+  useEffect(() => {
+    if (!userData) return;
+
+    console.log('🔔 Setting up real-time subscriptions for user:', userData.lawyer_id);
+
+    const conversationsChannel = supabase
+      .channel(`conversations-messages-${userData.lawyer_id}-lawyer`)
+      .on(
+        'postgres_changes',
+        {
+          event: 'INSERT',
+          schema: 'public',
+          table: 'messages',
+        },
+        async (payload: any) => {
+          console.log('🔔 New message received, reloading conversations');
+          loadConversations();
+        }
+      )
+      .on(
+        'postgres_changes',
+        {
+          event: 'DELETE',
+          schema: 'public',
+          table: 'deleted_conversations',
+        },
+        async (payload: any) => {
+          console.log('🔔 Conversation restored, reloading conversations');
+          loadConversations();
+        }
+      )
+      .on(
+        'postgres_changes',
+        {
+          event: 'UPDATE',
+          schema: 'public',
+          table: 'conversations',
+        },
+        async (payload: any) => {
+          console.log('🔔 Conversation updated event received:', payload);
+          console.log('🔔 Payload new:', JSON.stringify(payload.new, null, 2));
+          console.log('🔔 Payload old:', JSON.stringify(payload.old, null, 2));
+          
+          const updatedConversation = payload.new;
+          const oldConversation = payload.old;
+          
+          // Check if this conversation involves the current user
+          const involvesCurrentUser = 
+            (updatedConversation.participant1_id == userData.lawyer_id && updatedConversation.participant1_type === 'lawyer') ||
+            (updatedConversation.participant2_id == userData.lawyer_id && updatedConversation.participant2_type === 'lawyer');
+          
+          console.log('🔔 Involves current user:', involvesCurrentUser);
+          
+          if (involvesCurrentUser) {
+            // Check if conversation was deleted for this user
+            const deletedFor = updatedConversation.deleted_for || [];
+            console.log('🔔 Deleted for array:', JSON.stringify(deletedFor, null, 2));
+            
+            const isDeletedForMe = deletedFor.some((d: any) => 
+              d.user_id == userData.lawyer_id && d.user_type === 'lawyer'
+            );
+            
+            console.log('🔔 Is deleted for me:', isDeletedForMe);
+            
+            if (isDeletedForMe) {
+              console.log('🔔 Removing conversation from list:', updatedConversation.conversation_id);
+              setConversations(prev => {
+                const filtered = prev.filter(c => c.conversation_id !== updatedConversation.conversation_id);
+                console.log('🔔 Conversations after filter:', filtered.length);
+                return filtered;
+              });
+            } else {
+              console.log('🔔 Not deleted for current user, reloading conversations');
+              loadConversations();
+            }
+          }
+        }
+      )
+      .subscribe((status) => {
+        console.log('🔔 Subscription status:', status);
+      });
+
+    return () => {
+      console.log('🔔 Cleaning up conversations subscription');
+      supabase.removeChannel(conversationsChannel);
+    };
   }, [userData]);
 
   // Search users instantly as they type
@@ -465,7 +621,7 @@ export default function LawyerMessages() {
                   style={[styles.lastMessage, { color: colors.textSecondary }]}
                   numberOfLines={1}
                 >
-                  {conv.last_message?.content || 'لا توجد رسائل'}
+                  {conv.last_message?.content || 'لا توجد رسائل بعد'}
                 </Text>
                 {conv.unread_count > 0 && (
                   <View style={styles.unreadBadge}>

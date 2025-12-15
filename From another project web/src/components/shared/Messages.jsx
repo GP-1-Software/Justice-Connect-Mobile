@@ -1,9 +1,9 @@
-import { useState, useEffect, useRef } from 'react';
+import { Menu, MessageCircle, MoreVertical, Search, Send, User, X } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router-dom';
 import { useMessages } from '../../hooks/useMessages';
-import { searchUsers, getOrCreateConversation, blockUser, unblockUser, checkIfBlocked, deleteConversation } from '../../services/messageService';
-import { useTranslation } from 'react-i18next';
-import { Send, Search, User, MessageCircle, X, Phone, Video, MoreVertical, Menu } from 'lucide-react';
+import { blockUser, checkIfBlocked, deleteConversation, getOrCreateConversation, searchUsers, unblockUser } from '../../services/messageService';
 import { supabase } from '../../supabaseClient';
 
 const Messages = ({ userId, userType }) => {
@@ -81,15 +81,89 @@ const Messages = ({ userId, userType }) => {
         checkBlockStatus();
     }, [activeConversation, activeConvDetails, userId, userType]);
 
-    // Real-time subscription for block status changes
+    // Real-time subscription for block status changes and new messages
     useEffect(() => {
         if (!userId || !userType) return;
 
-        console.log('Setting up block status real-time subscription for user:', userId, userType);
+        console.log('Setting up real-time subscriptions for user:', userId, userType);
 
         // Subscribe to ALL blocked_users changes involving this user
         const blockChannel = supabase
-            .channel(`block-status-user-${userId}-${userType}`)
+            .channel(`block-messages-${userId}-${userType}`)
+            .on(
+                'postgres_changes',
+                {
+                    event: 'INSERT',
+                    schema: 'public',
+                    table: 'messages'
+                },
+                async (payload) => {
+                    console.log('New message in system, reloading conversations');
+                    // Reload conversations to show newly restored conversations
+                    loadConversations();
+                }
+            )
+            .on(
+                'postgres_changes',
+                {
+                    event: 'DELETE',
+                    schema: 'public',
+                    table: 'deleted_conversations'
+                },
+                async (payload) => {
+                    console.log('Conversation restored, reloading conversations');
+                    loadConversations();
+                }
+            )
+            .on(
+                'postgres_changes',
+                {
+                    event: 'UPDATE',
+                    schema: 'public',
+                    table: 'conversations'
+                },
+                async (payload) => {
+                    console.log('🔔 Conversation updated:', payload);
+                    const updatedConv = payload.new;
+                    
+                    // Check if this conversation involves current user
+                    const involvesMe = 
+                        (updatedConv.participant1_id == userId && updatedConv.participant1_type === userType) ||
+                        (updatedConv.participant2_id == userId && updatedConv.participant2_type === userType);
+                    
+                    console.log('🔔 Involves me:', involvesMe, 'userId:', userId, 'userType:', userType);
+                    console.log('🔔 Participants:', updatedConv.participant1_id, updatedConv.participant1_type, updatedConv.participant2_id, updatedConv.participant2_type);
+                    
+                    if (involvesMe) {
+                        // Check if conversation was deleted for current user
+                        const deletedFor = updatedConv.deleted_for || [];
+                        console.log('🔔 Deleted for:', JSON.stringify(deletedFor));
+                        
+                        const isDeletedForMe = deletedFor.some(d => 
+                            d.user_id == userId && d.user_type === userType
+                        );
+                        
+                        console.log('🔔 Is deleted for me:', isDeletedForMe);
+                        
+                        if (isDeletedForMe) {
+                            console.log('🔔 Removing conversation from list:', updatedConv.conversation_id);
+                            setConversations(prev => 
+                                prev.filter(c => c.conversation_id !== updatedConv.conversation_id)
+                            );
+                            
+                            // If this was the active conversation, clear it
+                            if (activeConversation === updatedConv.conversation_id) {
+                                setActiveConversation(null);
+                                setMessages([]);
+                            }
+                        } else {
+                            // Conversation was updated but not deleted, reload
+                            console.log('🔔 Conversation updated, reloading list');
+                            loadConversations();
+                        }
+                    }
+                }
+            )
             .on(
                 'postgres_changes',
                 {

@@ -17,11 +17,12 @@ import {
     TouchableOpacity,
     View
 } from 'react-native';
+import { supabase } from '../../../lib/supabase';
 
 const API_BASE_URL = process.env.EXPO_PUBLIC_API_URL || 'http://192.168.1.10:5000';
 
 // API Functions
-const getConversationMessages = async (conversationId: string) => {
+const getConversationMessages = async (conversationId: string, userId?: number, userType?: string) => {
   try {
     const url = `${API_BASE_URL}/api/messages/messages/${conversationId}?limit=50&offset=0`;
     const response = await fetch(url);
@@ -33,7 +34,20 @@ const getConversationMessages = async (conversationId: string) => {
     }
     
     const data = await response.json();
-    return data.messages || [];
+    let messages = data.messages || [];
+    
+    // Filter out messages that were deleted by this user
+    if (userId && userType) {
+      const userKey = `${userId}_${userType}`;
+      messages = messages.filter((msg: any) => {
+        const deletedFor = msg.deleted_for || [];
+        // Check if this user has deleted this message
+        return !deletedFor.includes(userKey);
+      });
+      console.log(`Filtered messages: ${data.messages?.length || 0} -> ${messages.length}`);
+    }
+    
+    return messages;
   } catch (error) {
     console.error('💥 Error loading messages:', error);
     return [];
@@ -98,6 +112,10 @@ export default function ChatScreen() {
   });
 
   useEffect(() => {
+    console.log('Fonts loaded:', fontsLoaded);
+  }, [fontsLoaded]);
+
+  useEffect(() => {
     loadUserData();
     return () => {
       if (pollInterval.current) clearInterval(pollInterval.current);
@@ -117,11 +135,14 @@ export default function ChatScreen() {
       if (!receiverInfo || !userData) return;
       
       try {
+        console.log('Checking block status for:', receiverInfo);
         const response = await fetch(
-          `${API_BASE_URL}/check-blocked/${userData.lawyer_id}/lawyer/${receiverInfo.id}/${receiverInfo.type}`
+          `${API_BASE_URL}/api/messages/check-blocked/${userData.lawyer_id}/lawyer/${receiverInfo.id}/${receiverInfo.type}`
         );
+        console.log('Check block response:', response.status);
         if (response.ok) {
           const result = await response.json();
+          console.log('Block status result:', result);
           setIsBlocked(result.isBlocked);
           setBlockedByMe(result.blockedByMe);
         }
@@ -132,6 +153,55 @@ export default function ChatScreen() {
     
     checkBlockStatus();
   }, [receiverInfo, userData]);
+
+  // Real-time subscription for block status changes
+  useEffect(() => {
+    if (!userData || !receiverInfo) return;
+
+    console.log('Setting up block status real-time subscription');
+
+    const blockChannel = supabase
+      .channel(`block-status-user-${userData.lawyer_id}-lawyer`)
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'blocked_users',
+        },
+        async (payload: any) => {
+          console.log('Block table changed:', payload);
+          
+          const record = payload.new || payload.old || {};
+          const involvesCurrentUser = 
+            (record.blocker_id == userData.lawyer_id && record.blocker_type === 'lawyer') ||
+            (record.blocked_id == userData.lawyer_id && record.blocked_type === 'lawyer');
+          
+          if (involvesCurrentUser) {
+            // Refresh block status
+            try {
+              const response = await fetch(
+                `${API_BASE_URL}/api/messages/check-blocked/${userData.lawyer_id}/lawyer/${receiverInfo.id}/${receiverInfo.type}`
+              );
+              if (response.ok) {
+                const result = await response.json();
+                console.log('Updated block status:', result);
+                setIsBlocked(result.isBlocked);
+                setBlockedByMe(result.blockedByMe);
+              }
+            } catch (error) {
+              console.error('Error updating block status:', error);
+            }
+          }
+        }
+      )
+      .subscribe();
+
+    return () => {
+      console.log('Cleaning up block status subscription');
+      supabase.removeChannel(blockChannel);
+    };
+  }, [userData, receiverInfo]);
 
   useEffect(() => {
     // Get receiver info from params or from first message
@@ -164,7 +234,11 @@ export default function ChatScreen() {
   const loadMessages = async (shouldScroll = false) => {
     if (!conversationId) return;
     try {
-      const msgs = await getConversationMessages(conversationId as string);
+      const msgs = await getConversationMessages(
+        conversationId as string,
+        userData?.lawyer_id,
+        'lawyer'
+      );
       setMessages(msgs);
       if (userData) {
         await markMessagesAsRead(conversationId as string, userData.lawyer_id, 'lawyer');
@@ -293,8 +367,8 @@ export default function ChatScreen() {
   return (
     <KeyboardAvoidingView
       style={[styles.container, { backgroundColor: colors.background }]}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 0}
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      keyboardVerticalOffset={Platform.OS === 'ios' ? 90 : 0}
     >
       <StatusBar style={isDark ? 'light' : 'dark'} />
 
@@ -355,7 +429,8 @@ export default function ChatScreen() {
                 if (!receiverInfo) return;
                 try {
                   if (blockedByMe) {
-                    const response = await fetch(`${API_BASE_URL}/unblock`, {
+                    console.log('Unblocking user:', receiverInfo);
+                    const response = await fetch(`${API_BASE_URL}/api/messages/unblock`, {
                       method: 'POST',
                       headers: { 'Content-Type': 'application/json' },
                       body: JSON.stringify({
@@ -365,12 +440,16 @@ export default function ChatScreen() {
                         blocked_type: receiverInfo.type,
                       }),
                     });
+                    console.log('Unblock response:', response.status);
                     if (response.ok) {
+                      const result = await response.json();
+                      console.log('Unblock result:', result);
                       setIsBlocked(false);
                       setBlockedByMe(false);
                     }
                   } else {
-                    const response = await fetch(`${API_BASE_URL}/block`, {
+                    console.log('Blocking user:', receiverInfo);
+                    const response = await fetch(`${API_BASE_URL}/api/messages/block`, {
                       method: 'POST',
                       headers: { 'Content-Type': 'application/json' },
                       body: JSON.stringify({
@@ -380,7 +459,10 @@ export default function ChatScreen() {
                         blocked_type: receiverInfo.type,
                       }),
                     });
+                    console.log('Block response:', response.status);
                     if (response.ok) {
+                      const result = await response.json();
+                      console.log('Block result:', result);
                       setIsBlocked(true);
                       setBlockedByMe(true);
                     }
@@ -435,7 +517,8 @@ export default function ChatScreen() {
                 style={[styles.modalButton, styles.deleteButton]}
                 onPress={async () => {
                   try {
-                    const response = await fetch(`${API_BASE_URL}/conversations/${conversationId}/delete`, {
+                    console.log('Deleting conversation:', conversationId);
+                    const response = await fetch(`${API_BASE_URL}/api/messages/conversations/${conversationId}/delete`, {
                       method: 'POST',
                       headers: { 'Content-Type': 'application/json' },
                       body: JSON.stringify({
@@ -443,9 +526,13 @@ export default function ChatScreen() {
                         user_type: 'lawyer',
                       }),
                     });
+                    console.log('Delete response:', response.status);
                     if (response.ok) {
+                      const result = await response.json();
+                      console.log('Delete result:', result);
                       setShowDeleteModal(false);
-                      router.back();
+                      // Navigate back immediately - the messages screen will reload
+                      router.replace('/lawyer/messages');
                     }
                   } catch (error) {
                     console.error('Error deleting conversation:', error);
@@ -459,31 +546,49 @@ export default function ChatScreen() {
         </>
       )}
 
-      {/* Input Area */}
-      <View style={[styles.inputContainer, { backgroundColor: colors.card, borderTopColor: isDark ? '#374151' : '#e5e7eb' }]}>
-        <View style={[styles.inputWrapper, { backgroundColor: isDark ? '#374151' : '#f3f4f6' }]}>
-          <TextInput
-            value={messageText}
-            onChangeText={setMessageText}
-            placeholder="اكتب رسالة..."
-            placeholderTextColor={colors.textSecondary}
-            style={[styles.input, { color: colors.text }]}
-            multiline
-            maxLength={1000}
-          />
+      {/* Blocked Message Banner */}
+      {isBlocked && (
+        <View style={[styles.blockedBanner, { backgroundColor: '#7f1d1d' }]}>
+          <Ionicons name="ban" size={20} color="#fca5a5" />
+          <Text style={styles.blockedText}>
+            لا يمكن إرسال الرسائل. قم بإلغاء الحظر أولاً
+          </Text>
         </View>
-        <TouchableOpacity
-          onPress={handleSendMessage}
-          disabled={!messageText.trim() || sending}
-          style={[styles.sendButton, { opacity: messageText.trim() && !sending ? 1 : 0.5 }]}
-        >
-          {sending ? (
-            <ActivityIndicator size="small" color="#fff" />
-          ) : (
-            <Ionicons name="send" size={20} color="#fff" />
-          )}
-        </TouchableOpacity>
-      </View>
+      )}
+
+      {/* Input Area */}
+      {!isBlocked && (
+        <View style={[styles.inputContainer, { backgroundColor: colors.card, borderTopColor: isDark ? '#374151' : '#e5e7eb' }]}>
+          <View style={[styles.inputWrapper, { backgroundColor: isDark ? '#374151' : '#f3f4f6' }]}>
+            <TextInput
+              value={messageText}
+              onChangeText={setMessageText}
+              placeholder="اكتب رسالة..."
+              placeholderTextColor={colors.textSecondary}
+              style={[
+                styles.input, 
+                { 
+                  color: colors.text,
+                  fontFamily: 'Cairo_400Regular'
+                }
+              ]}
+              multiline
+              maxLength={1000}
+            />
+          </View>
+          <TouchableOpacity
+            onPress={handleSendMessage}
+            disabled={!messageText.trim() || sending}
+            style={[styles.sendButton, { opacity: messageText.trim() && !sending ? 1 : 0.5 }]}
+          >
+            {sending ? (
+              <ActivityIndicator size="small" color="#fff" />
+            ) : (
+              <Ionicons name="send" size={20} color="#fff" />
+            )}
+          </TouchableOpacity>
+        </View>
+      )}
     </KeyboardAvoidingView>
   );
 }
@@ -730,5 +835,21 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontFamily: 'Cairo_700Bold',
     color: '#fff',
+  },
+  blockedBanner: {
+    flexDirection: 'row-reverse',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 16,
+    paddingHorizontal: 16,
+    gap: 8,
+    borderTopWidth: 1,
+    borderTopColor: '#991b1b',
+  },
+  blockedText: {
+    fontSize: 14,
+    fontFamily: 'Cairo_700Bold',
+    color: '#fca5a5',
+    textAlign: 'center',
   },
 });

@@ -13,7 +13,6 @@ import { StatusBar } from 'expo-status-bar';
 import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   Modal,
   RefreshControl,
   ScrollView,
@@ -54,6 +53,9 @@ export default function SupportTickets() {
   const [submitting, setSubmitting] = useState(false);
   const [selectedTicket, setSelectedTicket] = useState<Ticket | null>(null);
   const [replyText, setReplyText] = useState('');
+  const [showSuccessMessage, setShowSuccessMessage] = useState(false);
+  const [showErrorMessage, setShowErrorMessage] = useState(false);
+  const [messageText, setMessageText] = useState('');
 
   const [fontsLoaded] = useFonts({
     Cairo_400Regular,
@@ -84,11 +86,23 @@ export default function SupportTickets() {
       setTickets(data || []);
     } catch (error) {
       console.error('Error fetching tickets:', error);
-      Alert.alert('خطأ', 'فشل تحميل التذاكر');
+      showError('فشل تحميل التذاكر');
     } finally {
       setLoading(false);
       setRefreshing(false);
     }
+  };
+
+  const showSuccess = (text: string) => {
+    setMessageText(text);
+    setShowSuccessMessage(true);
+    setTimeout(() => setShowSuccessMessage(false), 3000);
+  };
+
+  const showError = (text: string) => {
+    setMessageText(text);
+    setShowErrorMessage(true);
+    setTimeout(() => setShowErrorMessage(false), 3000);
   };
 
   const onRefresh = async () => {
@@ -131,7 +145,7 @@ export default function SupportTickets() {
 
   const handleSubmit = async () => {
     if (!newTicket.subject || !newTicket.description) {
-      Alert.alert('خطأ', 'يرجى ملء جميع الحقول المطلوبة');
+      showError('يرجى ملء جميع الحقول المطلوبة');
       return;
     }
 
@@ -148,13 +162,13 @@ export default function SupportTickets() {
       };
 
       await createSupportTicket(ticketData);
-      Alert.alert('نجاح', 'تم إنشاء التذكرة بنجاح');
+      showSuccess('تم إنشاء التذكرة بنجاح ✅');
       setIsModalOpen(false);
       setNewTicket({ subject: '', description: '', priority: 'medium' });
       fetchTickets(userData);
     } catch (error) {
       console.error('Error creating ticket:', error);
-      Alert.alert('خطأ', 'حدث خطأ أثناء إنشاء التذكرة');
+      showError('حدث خطأ أثناء إنشاء التذكرة');
     } finally {
       setSubmitting(false);
     }
@@ -162,19 +176,19 @@ export default function SupportTickets() {
 
   const handleAddReply = async () => {
     if (!replyText.trim()) {
-      Alert.alert('خطأ', 'يرجى كتابة الرد');
+      showError('يرجى كتابة الرد');
       return;
     }
     try {
       const userName = `${userData.first_name} ${userData.last_name}`;
       const userId = userData.user_type === 'client' ? userData.user_id : userData.lawyer_id;
       await addReplyToTicket(selectedTicket!.ticket_id, userData.user_type, userId, userName, replyText);
-      Alert.alert('نجاح', 'تم إرسال الرد بنجاح');
+      showSuccess('تم إرسال الرد بنجاح ✅');
       setReplyText('');
       fetchTickets(userData);
     } catch (error) {
       console.error('Error adding reply:', error);
-      Alert.alert('خطأ', 'حدث خطأ أثناء إرسال الرد');
+      showError('حدث خطأ أثناء إرسال الرد');
     }
   };
 
@@ -484,7 +498,7 @@ export default function SupportTickets() {
                           {new Date(selectedTicket.created_at).toLocaleString('ar-EG')}
                         </Text>
                       </View>
-                      <Text style={[styles.messageText, { color: colors.text }]}>
+                      <Text style={[styles.replyMessageText, { color: colors.text }]}>
                         {selectedTicket.description}
                       </Text>
                     </View>
@@ -571,7 +585,7 @@ export default function SupportTickets() {
                               {new Date(reply.created_at).toLocaleString('ar-EG')}
                             </Text>
                           </View>
-                          <Text style={[styles.messageText, { color: colors.text }]}>
+                          <Text style={[styles.replyMessageText, { color: colors.text }]}>
                             {reply.message}
                           </Text>
                         </View>
@@ -628,6 +642,26 @@ export default function SupportTickets() {
             </View>
           </View>
         </Modal>
+      )}
+
+      {/* Success Message */}
+      {showSuccessMessage && (
+        <View style={styles.messageOverlay}>
+          <View style={[styles.successMessage, { backgroundColor: isDark ? '#065f46' : '#d1fae5' }]}>
+            <Ionicons name="checkmark-circle" size={24} color={isDark ? '#34d399' : '#059669'} />
+            <Text style={[styles.messageText, { color: isDark ? '#d1fae5' : '#065f46' }]}>{messageText}</Text>
+          </View>
+        </View>
+      )}
+
+      {/* Error Message */}
+      {showErrorMessage && (
+        <View style={styles.messageOverlay}>
+          <View style={[styles.errorMessage, { backgroundColor: isDark ? '#7f1d1d' : '#fee2e2' }]}>
+            <Ionicons name="close-circle" size={24} color={isDark ? '#f87171' : '#dc2626'} />
+            <Text style={[styles.messageText, { color: isDark ? '#fee2e2' : '#991b1b' }]}>{messageText}</Text>
+          </View>
+        </View>
       )}
     </View>
   );
@@ -943,7 +977,7 @@ const styles = StyleSheet.create({
     fontSize: 10,
     fontFamily: 'Cairo_400Regular',
   },
-  messageText: {
+  replyMessageText: {
     fontSize: 14,
     lineHeight: 20,
     fontFamily: 'Cairo_400Regular',
@@ -1004,5 +1038,44 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: '#fff',
     fontFamily: 'Cairo_700Bold',
+  },
+  messageOverlay: {
+    position: 'absolute',
+    top: 100,
+    left: 16,
+    right: 16,
+    zIndex: 9999,
+    alignItems: 'center',
+  },
+  successMessage: {
+    flexDirection: 'row-reverse',
+    alignItems: 'center',
+    gap: 12,
+    paddingVertical: 16,
+    paddingHorizontal: 20,
+    borderRadius: 12,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
+    elevation: 8,
+  },
+  errorMessage: {
+    flexDirection: 'row-reverse',
+    alignItems: 'center',
+    gap: 12,
+    paddingVertical: 16,
+    paddingHorizontal: 20,
+    borderRadius: 12,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
+    elevation: 8,
+  },
+  messageText: {
+    fontSize: 16,
+    fontFamily: 'Cairo_700Bold',
+    textAlign: 'right',
   },
 });

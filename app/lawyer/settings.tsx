@@ -9,7 +9,6 @@ import { StatusBar } from 'expo-status-bar';
 import React, { useEffect, useState } from 'react';
 import {
     ActivityIndicator,
-    Alert,
     Modal,
     ScrollView,
     StyleSheet,
@@ -17,7 +16,7 @@ import {
     Text,
     TextInput,
     TouchableOpacity,
-    View,
+    View
 } from 'react-native';
 
 export default function Settings() {
@@ -28,6 +27,9 @@ export default function Settings() {
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
+  const [showSuccessMessage, setShowSuccessMessage] = useState(false);
+  const [showErrorMessage, setShowErrorMessage] = useState(false);
+  const [messageText, setMessageText] = useState('');
 
   // Account Deletion States
   const [showDeleteModal, setShowDeleteModal] = useState(false);
@@ -72,6 +74,18 @@ export default function Settings() {
     }
   };
 
+  const showSuccess = (text: string) => {
+    setMessageText(text);
+    setShowSuccessMessage(true);
+    setTimeout(() => setShowSuccessMessage(false), 3000);
+  };
+
+  const showError = (text: string) => {
+    setMessageText(text);
+    setShowErrorMessage(true);
+    setTimeout(() => setShowErrorMessage(false), 3000);
+  };
+
   const checkDeletionRequestStatus = async (user: any) => {
     if (!user?.lawyer_id) return;
 
@@ -107,10 +121,10 @@ export default function Settings() {
 
       setMessage('تم تغيير كلمة المرور بنجاح');
       setPasswordForm({ currentPassword: '', newPassword: '', confirmPassword: '' });
-      Alert.alert('نجاح', 'تم تغيير كلمة المرور بنجاح');
+      showSuccess('تم تغيير كلمة المرور بنجاح ✅');
     } catch (error: any) {
       setError(error.message || 'فشل تغيير كلمة المرور');
-      Alert.alert('خطأ', error.message || 'فشل تغيير كلمة المرور');
+      showError(error.message || 'فشل تغيير كلمة المرور');
     } finally {
       setLoading(false);
     }
@@ -123,14 +137,14 @@ export default function Settings() {
 
     setTimeout(() => {
       setMessage('تم حفظ إعدادات الإشعارات بنجاح');
-      Alert.alert('نجاح', 'تم حفظ إعدادات الإشعارات بنجاح');
+      showSuccess('تم حفظ إعدادات الإشعارات بنجاح ✅');
       setLoading(false);
     }, 500);
   };
 
   const handleDeleteRequest = async () => {
     if (!deleteReason.trim()) {
-      Alert.alert('خطأ', 'يرجى إدخال سبب حذف الحساب');
+      showError('يرجى إدخال سبب حذف الحساب');
       return;
     }
 
@@ -141,12 +155,12 @@ export default function Settings() {
     const result = await createDeletionRequest(userData.lawyer_id, 'lawyer', deleteReason);
 
     if (result.success) {
-      Alert.alert('نجاح', 'تم إرسال طلب حذف الحساب بنجاح. سيتم مراجعته من قبل الإدارة.');
+      showSuccess('تم إرسال طلب حذف الحساب بنجاح ✅');
       setShowDeleteModal(false);
       setDeleteReason('');
       await checkDeletionRequestStatus(userData);
     } else {
-      Alert.alert('خطأ', result.message || 'فشل إرسال طلب حذف الحساب');
+      showError(result.message || 'فشل إرسال طلب حذف الحساب');
     }
 
     setLoading(false);
@@ -224,17 +238,7 @@ export default function Settings() {
       </View>
 
       <ScrollView style={styles.content} contentContainerStyle={styles.contentContainer}>
-        {/* Messages */}
-        {message && (
-          <View style={styles.successMessage}>
-            <Text style={styles.successMessageText}>{message}</Text>
-          </View>
-        )}
-        {error && (
-          <View style={styles.errorMessage}>
-            <Text style={styles.errorMessageText}>{error}</Text>
-          </View>
-        )}
+        {/* Messages - Now using custom toast messages instead */}
 
         {/* Security Tab */}
         {activeTab === 'security' && (
@@ -519,6 +523,26 @@ export default function Settings() {
           </View>
         </View>
       </Modal>
+
+      {/* Success Message */}
+      {showSuccessMessage && (
+        <View style={styles.messageOverlay}>
+          <View style={[styles.successMessage, { backgroundColor: isDark ? '#065f46' : '#d1fae5' }]}>
+            <Ionicons name="checkmark-circle" size={24} color={isDark ? '#34d399' : '#059669'} />
+            <Text style={[styles.messageText, { color: isDark ? '#d1fae5' : '#065f46' }]}>{messageText}</Text>
+          </View>
+        </View>
+      )}
+
+      {/* Error Message */}
+      {showErrorMessage && (
+        <View style={styles.messageOverlay}>
+          <View style={[styles.errorMessage, { backgroundColor: isDark ? '#7f1d1d' : '#fee2e2' }]}>
+            <Ionicons name="close-circle" size={24} color={isDark ? '#f87171' : '#dc2626'} />
+            <Text style={[styles.messageText, { color: isDark ? '#fee2e2' : '#991b1b' }]}>{messageText}</Text>
+          </View>
+        </View>
+      )}
     </View>
   );
 }
@@ -580,34 +604,6 @@ const styles = StyleSheet.create({
   },
   contentContainer: {
     padding: 16,
-  },
-  successMessage: {
-    backgroundColor: '#d1fae5',
-    borderColor: '#a7f3d0',
-    borderWidth: 1,
-    padding: 12,
-    borderRadius: 8,
-    marginBottom: 16,
-  },
-  successMessageText: {
-    color: '#065f46',
-    fontSize: 14,
-    textAlign: 'right',
-    fontFamily: 'Cairo_400Regular',
-  },
-  errorMessage: {
-    backgroundColor: '#fee2e2',
-    borderColor: '#fecaca',
-    borderWidth: 1,
-    padding: 12,
-    borderRadius: 8,
-    marginBottom: 16,
-  },
-  errorMessageText: {
-    color: '#991b1b',
-    fontSize: 14,
-    textAlign: 'right',
-    fontFamily: 'Cairo_400Regular',
   },
   tabContent: {
     borderRadius: 12,
@@ -812,5 +808,44 @@ const styles = StyleSheet.create({
   modalCancelButtonText: {
     fontSize: 14,
     fontFamily: 'Cairo_700Bold',
+  },
+  messageOverlay: {
+    position: 'absolute',
+    top: 100,
+    left: 16,
+    right: 16,
+    zIndex: 9999,
+    alignItems: 'center',
+  },
+  successMessage: {
+    flexDirection: 'row-reverse',
+    alignItems: 'center',
+    gap: 12,
+    paddingVertical: 16,
+    paddingHorizontal: 20,
+    borderRadius: 12,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
+    elevation: 8,
+  },
+  errorMessage: {
+    flexDirection: 'row-reverse',
+    alignItems: 'center',
+    gap: 12,
+    paddingVertical: 16,
+    paddingHorizontal: 20,
+    borderRadius: 12,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
+    elevation: 8,
+  },
+  messageText: {
+    fontSize: 16,
+    fontFamily: 'Cairo_700Bold',
+    textAlign: 'right',
   },
 });

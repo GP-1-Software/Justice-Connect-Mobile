@@ -163,7 +163,7 @@ export default function LawyerDashboard() {
       icon: 'calendar',
       title: 'البحث عن مواعيد',
       gradient: ['#10b981', '#059669'],
-      route: '/lawyer/appointments',
+      route: '/lawyer/calendar',
     },
     {
       icon: 'document-text',

@@ -37,6 +37,9 @@ export default function SignupScreen() {
   const [showTermsModal, setShowTermsModal] = useState(false);
   const [showPrivacyModal, setShowPrivacyModal] = useState(false);
   const [termsAccepted, setTermsAccepted] = useState(false);
+  const [showSuccessMessage, setShowSuccessMessage] = useState(false);
+  const [successMessage, setSuccessMessage] = useState('');
+  const [successSubMessage, setSuccessSubMessage] = useState('');
 
   const [formData, setFormData] = useState({
     firstName: '',
@@ -251,8 +254,14 @@ export default function SignupScreen() {
           return;
         }
 
-        Alert.alert('نجاح', 'تم إنشاء الحساب بنجاح!\nسيتم مراجعة حسابك قريباً.');
-        router.replace('/login');
+        // Show success message for lawyer
+        setSuccessMessage('🎉 تم إنشاء حسابك كمحامي بنجاح!');
+        setSuccessSubMessage('⏳ سيتم مراجعة حسابك من قبل الإدارة قريباً. سنرسل لك إشعاراً عند الموافقة.');
+        setShowSuccessMessage(true);
+        
+        setTimeout(() => {
+          router.replace('/login');
+        }, 4000);
         return;
       }
 
@@ -280,8 +289,14 @@ export default function SignupScreen() {
         return;
       }
 
-      Alert.alert('نجاح', 'تم إنشاء الحساب بنجاح!\nسيتم مراجعة حسابك قريباً.');
-      router.replace('/login');
+      // Show success message for client
+      setSuccessMessage('🎉 تم إنشاء حسابك كعميل بنجاح!');
+      setSuccessSubMessage('⏳ سيتم مراجعة حسابك من قبل الإدارة قريباً. سنرسل لك إشعاراً عند الموافقة.');
+      setShowSuccessMessage(true);
+      
+      setTimeout(() => {
+        router.replace('/login');
+      }, 4000);
 
     } catch (error) {
       console.error('Error:', error);
@@ -696,6 +711,41 @@ export default function SignupScreen() {
           </View>
         </View>
       </Modal>
+
+      {/* Success Message Overlay */}
+      {showSuccessMessage && (
+        <View style={styles.successOverlay}>
+          <View style={[styles.successCard, { backgroundColor: isDark ? '#065f46' : '#d1fae5' }]}>
+            <View style={[styles.successIconContainer, { 
+              backgroundColor: isDark ? '#047857' : '#10b981' 
+            }]}>
+              <Ionicons 
+                name={userType === 'lawyer' ? 'briefcase' : 'person'} 
+                size={40} 
+                color="#fff" 
+              />
+            </View>
+            <Text style={[styles.successTitle, { 
+              color: isDark ? '#d1fae5' : '#065f46' 
+            }]}>
+              {successMessage}
+            </Text>
+            <Text style={[styles.successSubtitle, { 
+              color: isDark ? '#a7f3d0' : '#047857' 
+            }]}>
+              {successSubMessage}
+            </Text>
+            <View style={styles.successLoader}>
+              <ActivityIndicator size="small" color={isDark ? '#34d399' : '#059669'} />
+              <Text style={[styles.successLoaderText, { 
+                color: isDark ? '#a7f3d0' : '#047857' 
+              }]}>
+                جارٍ التوجيه لصفحة تسجيل الدخول...
+              </Text>
+            </View>
+          </View>
+        </View>
+      )}
     </KeyboardAvoidingView>
   );
 }
@@ -1042,5 +1092,66 @@ const styles = StyleSheet.create({
     color: '#fff',
     fontSize: 16,
     fontWeight: '600',
+  },
+  // Success Message Styles
+  successOverlay: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    zIndex: 1000,
+  },
+  successCard: {
+    borderRadius: 20,
+    padding: 32,
+    alignItems: 'center',
+    width: '90%',
+    maxWidth: 400,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.3,
+    shadowRadius: 16,
+    elevation: 8,
+  },
+  successIconContainer: {
+    width: 80,
+    height: 80,
+    borderRadius: 40,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 20,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.2,
+    shadowRadius: 8,
+    elevation: 4,
+  },
+  successTitle: {
+    fontSize: 20,
+    fontFamily: 'Cairo_700Bold',
+    textAlign: 'center',
+    marginBottom: 12,
+    lineHeight: 32,
+  },
+  successSubtitle: {
+    fontSize: 15,
+    fontFamily: 'Cairo_400Regular',
+    textAlign: 'center',
+    marginBottom: 20,
+    lineHeight: 24,
+    paddingHorizontal: 10,
+  },
+  successLoader: {
+    alignItems: 'center',
+    marginTop: 8,
+  },
+  successLoaderText: {
+    fontSize: 13,
+    fontFamily: 'Cairo_400Regular',
+    marginTop: 8,
   },
 });

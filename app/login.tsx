@@ -8,7 +8,6 @@ import { StatusBar } from 'expo-status-bar';
 import React, { useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
@@ -16,7 +15,7 @@ import {
   Text,
   TextInput,
   TouchableOpacity,
-  View,
+  View
 } from 'react-native';
 
 export default function LoginScreen() {
@@ -35,6 +34,9 @@ export default function LoginScreen() {
   const [showRoleSelection, setShowRoleSelection] = useState(false);
   const [availableRoles, setAvailableRoles] = useState<string[]>([]);
   const [tempUserData, setTempUserData] = useState<any>(null);
+  const [showSuccessMessage, setShowSuccessMessage] = useState(false);
+  const [successMessage, setSuccessMessage] = useState('');
+  const [successIcon, setSuccessIcon] = useState<'checkmark-circle' | 'person' | 'briefcase' | 'shield-checkmark'>('checkmark-circle');
 
   const [fontsLoaded] = useFonts({
     Cairo_400Regular,
@@ -53,22 +55,41 @@ export default function LoginScreen() {
 
     await AsyncStorage.setItem('user', JSON.stringify(userData));
 
+    // Show success message with appropriate icon and text
+    let message = '';
+    let icon: 'checkmark-circle' | 'person' | 'briefcase' | 'shield-checkmark' = 'checkmark-circle';
+    
     if (role === 'client') {
-      Alert.alert('نجاح', 'تم تسجيل الدخول كعميل بنجاح!');
-      router.replace('/client/dashboard');
+      message = 'مرحباً بك! تم تسجيل الدخول كعميل بنجاح 👤';
+      icon = 'person';
     } else if (role === 'lawyer') {
-      Alert.alert('نجاح', 'تم تسجيل الدخول كمحامي بنجاح!');
-      router.replace('/lawyer/dashboard');
+      message = 'مرحباً بك! تم تسجيل الدخول كمحامي بنجاح ⚖️';
+      icon = 'briefcase';
     } else if (role === 'admin' || role === 'super_admin') {
-      Alert.alert('نجاح', 'تم تسجيل الدخول كمسؤول بنجاح!');
-      router.replace('/(tabs)');
+      message = 'مرحباً بك! تم تسجيل الدخول كمسؤول بنجاح 🛡️';
+      icon = 'shield-checkmark';
     } else if (role === 'court_clerk') {
-      Alert.alert('نجاح', 'تم تسجيل الدخول كموظف قلم محكمة بنجاح!');
-      router.replace('/(tabs)');
+      message = 'مرحباً بك! تم تسجيل الدخول كموظف قلم محكمة بنجاح 📋';
+      icon = 'checkmark-circle';
     } else {
-      Alert.alert('نجاح', 'تم تسجيل الدخول بنجاح!');
-      router.replace('/(tabs)');
+      message = 'مرحباً بك! تم تسجيل الدخول بنجاح ✅';
+      icon = 'checkmark-circle';
     }
+
+    setSuccessMessage(message);
+    setSuccessIcon(icon);
+    setShowSuccessMessage(true);
+
+    // Navigate after showing message
+    setTimeout(() => {
+      if (role === 'client') {
+        router.replace('/client/dashboard');
+      } else if (role === 'lawyer') {
+        router.replace('/lawyer/dashboard');
+      } else {
+        router.replace('/(tabs)');
+      }
+    }, 2000);
   };
 
   const handleRoleSelect = (role: string) => {
@@ -355,6 +376,31 @@ export default function LoginScreen() {
           </Text>
         </View>
       </ScrollView>
+
+      {/* Success Message Overlay */}
+      {showSuccessMessage && (
+        <View style={styles.successOverlay}>
+          <View style={[styles.successCard, { backgroundColor: isDark ? '#065f46' : '#d1fae5' }]}>
+            <View style={[styles.successIconContainer, { 
+              backgroundColor: isDark ? '#047857' : '#10b981' 
+            }]}>
+              <Ionicons 
+                name={successIcon} 
+                size={40} 
+                color="#fff" 
+              />
+            </View>
+            <Text style={[styles.successTitle, { 
+              color: isDark ? '#d1fae5' : '#065f46' 
+            }]}>
+              {successMessage}
+            </Text>
+            <View style={styles.successLoader}>
+              <ActivityIndicator size="small" color={isDark ? '#34d399' : '#059669'} />
+            </View>
+          </View>
+        </View>
+      )}
     </KeyboardAvoidingView>
   );
 }
@@ -632,5 +678,52 @@ const styles = StyleSheet.create({
     color: '#6b7280',
     fontSize: 16,
     fontFamily: 'Cairo_700Bold',
+  },
+  // Success Message Styles
+  successOverlay: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    zIndex: 1000,
+  },
+  successCard: {
+    borderRadius: 20,
+    padding: 32,
+    alignItems: 'center',
+    width: '85%',
+    maxWidth: 350,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.3,
+    shadowRadius: 16,
+    elevation: 8,
+  },
+  successIconContainer: {
+    width: 80,
+    height: 80,
+    borderRadius: 40,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 20,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.2,
+    shadowRadius: 8,
+    elevation: 4,
+  },
+  successTitle: {
+    fontSize: 18,
+    fontFamily: 'Cairo_700Bold',
+    textAlign: 'center',
+    marginBottom: 16,
+    lineHeight: 28,
+  },
+  successLoader: {
+    marginTop: 8,
   },
 });

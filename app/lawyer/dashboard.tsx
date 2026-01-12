@@ -1,3 +1,4 @@
+import PalestinianNews from '@/components/PalestinianNews';
 import { useTheme } from '@/contexts/ThemeContext';
 import { useUnreadCount } from '@/hooks/useNotifications';
 import { supabase } from '@/lib/supabase';
@@ -7,11 +8,12 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Animated,
   Dimensions,
   Modal,
+  PanResponder,
   Platform,
   Pressable,
   ScrollView,
@@ -28,6 +30,7 @@ export default function LawyerDashboard() {
   const { isDark, toggleTheme, colors } = useTheme();
   const [userData, setUserData] = useState<any>(null);
   const [sidebarVisible, setSidebarVisible] = useState(false);
+  const [roleDropdownVisible, setRoleDropdownVisible] = useState(false);
   const [sidebarAnim] = useState(new Animated.Value(300));
   const [stats, setStats] = useState({
     totalCases: 0,
@@ -35,6 +38,28 @@ export default function LawyerDashboard() {
     upcomingAppointments: 0,
     completedCases: 0,
   });
+
+  // PanResponder for swipe gestures
+  const panResponder = useRef(
+    PanResponder.create({
+      onStartShouldSetPanResponder: () => false,
+      onMoveShouldSetPanResponder: (evt, gestureState) => {
+        // Only activate if horizontal swipe
+        return Math.abs(gestureState.dx) > 10 && Math.abs(gestureState.dx) > Math.abs(gestureState.dy);
+      },
+      onPanResponderMove: (evt, gestureState) => {
+        // Swipe from right to left to open (dx < 0)
+        if (!sidebarVisible && gestureState.dx < -50 && evt.nativeEvent.pageX > width - 50) {
+          setSidebarVisible(true);
+        }
+        // Swipe from left to right to close (dx > 0)
+        else if (sidebarVisible && gestureState.dx > 50 && evt.nativeEvent.pageX < 280) {
+          setSidebarVisible(false);
+        }
+      },
+      onPanResponderRelease: () => {},
+    })
+  ).current;
 
   // Get unread notifications count
   const unreadCount = useUnreadCount(userData?.lawyer_id, 'lawyer');
@@ -64,12 +89,12 @@ export default function LawyerDashboard() {
         .gte('appointment_date', new Date().toISOString().split('T')[0])
         .in('status', ['pending', 'confirmed']);
 
-      // Fetch completed cases
+      // Fetch completed cases (fully executed - based on case_stage)
       const { count: completedCases } = await supabase
         .from('cases')
         .select('*', { count: 'exact', head: true })
         .eq('assigned_lawyer_id', userData.lawyer_id)
-        .eq('status', 'completed');
+        .eq('case_stage', 'fully_executed');
 
       setStats({
         totalCases: totalCases || 0,
@@ -98,6 +123,34 @@ export default function LawyerDashboard() {
       const userJson = await AsyncStorage.getItem('user');
       if (userJson) {
         const user = JSON.parse(userJson);
+        
+        // Fetch user roles from user_roles table
+        const { data: userRoles, error } = await supabase
+          .from('user_roles')
+          .select('role')
+          .eq('id_number', user.id_number);
+        
+        if (!error && userRoles) {
+          // Set flags based on roles in user_roles table
+          const roles = userRoles.map(r => r.role);
+          user.has_lawyer_account = roles.includes('lawyer');
+          user.has_client_account = roles.includes('client');
+          user.has_court_clerk_account = roles.includes('court_clerk');
+          user.has_admin_role = roles.includes('admin');
+          user.has_super_admin_role = roles.includes('super_admin');
+          
+          console.log('👤 [Lawyer Dashboard] User Data:', {
+            user_type: user?.user_type,
+            role: user?.role,
+            has_lawyer_account: user?.has_lawyer_account,
+            has_client_account: user?.has_client_account,
+            has_court_clerk_account: user?.has_court_clerk_account,
+            has_admin_role: user?.has_admin_role,
+            has_super_admin_role: user?.has_super_admin_role,
+            all_roles: roles,
+          });
+        }
+        
         setUserData(user);
       } else {
         router.replace('/login');
@@ -119,6 +172,21 @@ export default function LawyerDashboard() {
 
   const toggleSidebar = () => {
     setSidebarVisible(!sidebarVisible);
+  };
+
+  const toggleRoleDropdown = () => {
+    setRoleDropdownVisible(!roleDropdownVisible);
+  };
+
+  const handleRoleSwitch = (role: string) => {
+    setRoleDropdownVisible(false);
+    if (role === 'admin') {
+      alert('هذه الصفحة غير موجودة');
+    } else if (role === 'client') {
+      router.push('/client/dashboard');
+    } else if (role === 'court_clerk') {
+      alert('صفحة موظف قلم المحكمة غير متاحة في التطبيق');
+    }
   };
 
   const getGreeting = () => {
@@ -245,7 +313,7 @@ export default function LawyerDashboard() {
   ];
 
   return (
-    <View style={[styles.container, { backgroundColor: colors.background }]}>
+    <View style={[styles.container, { backgroundColor: colors.background }]} {...panResponder.panHandlers}>
       <StatusBar style={isDark ? 'light' : 'dark'} />
 
       {/* Header */}
@@ -253,9 +321,31 @@ export default function LawyerDashboard() {
         <TouchableOpacity style={styles.menuButton} onPress={toggleSidebar}>
           <Ionicons name="menu" size={24} color={colors.text} />
         </TouchableOpacity>
+        
+        {/* Role Dropdown - Multi-role support */}
         <View style={styles.headerCenter}>
-          <Text style={[styles.headerTitle, { color: colors.text }]}>لوحة التحكم</Text>
+          {(userData?.user_type === 'lawyer' && (userData?.has_client_account || userData?.has_court_clerk_account || userData?.has_admin_role || userData?.has_super_admin_role)) ||
+           (userData?.user_type === 'client' && (userData?.has_lawyer_account || userData?.has_court_clerk_account || userData?.has_admin_role || userData?.has_super_admin_role)) ? (
+            <TouchableOpacity 
+              style={styles.roleDropdownButton} 
+              onPress={toggleRoleDropdown}
+            >
+              <Ionicons name="person" size={16} color={colors.text} style={{ marginLeft: 6 }} />
+              <Text style={[styles.roleDropdownText, { color: colors.text }]}>
+                {userData?.user_type === 'lawyer' ? 'حساب محامي' : userData?.user_type === 'client' ? 'حساب عميل' : 'موظف قلم محكمة'}
+              </Text>
+              <Ionicons name="chevron-down" size={16} color={colors.text} style={{ marginRight: 6 }} />
+            </TouchableOpacity>
+          ) : (
+            <View style={styles.roleFixedButton}>
+              <Ionicons name="person" size={16} color={colors.text} style={{ marginLeft: 6 }} />
+              <Text style={[styles.roleDropdownText, { color: colors.text }]}>
+                {userData?.user_type === 'lawyer' ? 'حساب محامي' : userData?.user_type === 'client' ? 'حساب عميل' : 'موظف قلم محكمة'}
+              </Text>
+            </View>
+          )}
         </View>
+
         <View style={styles.headerRight}>
           <TouchableOpacity
             style={[styles.iconButton, { backgroundColor: isDark ? '#374151' : '#f3f4f6' }]}
@@ -278,6 +368,61 @@ export default function LawyerDashboard() {
           </TouchableOpacity>
         </View>
       </View>
+
+      {/* Role Dropdown Modal */}
+      {roleDropdownVisible && (
+        <Modal
+          visible={roleDropdownVisible}
+          transparent
+          animationType="fade"
+          onRequestClose={toggleRoleDropdown}
+        >
+          <Pressable style={styles.dropdownOverlay} onPress={toggleRoleDropdown}>
+            <View style={[styles.dropdownMenu, { backgroundColor: colors.card }]}>
+              <TouchableOpacity
+                style={[styles.dropdownItem, userData?.user_type === 'lawyer' && styles.dropdownItemActive]}
+                onPress={() => {
+                  setRoleDropdownVisible(false);
+                }}
+              >
+                <Ionicons 
+                  name={userData?.user_type === 'lawyer' ? 'checkmark' : 'briefcase'} 
+                  size={20} 
+                  color={userData?.user_type === 'lawyer' ? '#10b981' : colors.text} 
+                />
+                <Text style={[styles.dropdownItemText, { color: colors.text }]}>حساب محامي</Text>
+              </TouchableOpacity>
+              {userData?.has_client_account && (
+                <TouchableOpacity
+                  style={styles.dropdownItem}
+                  onPress={() => handleRoleSwitch('client')}
+                >
+                  <Ionicons name="person" size={20} color={colors.text} />
+                  <Text style={[styles.dropdownItemText, { color: colors.text }]}>حساب عميل</Text>
+                </TouchableOpacity>
+              )}
+              {userData?.has_court_clerk_account && (
+                <TouchableOpacity
+                  style={styles.dropdownItem}
+                  onPress={() => handleRoleSwitch('court_clerk')}
+                >
+                  <Ionicons name="document" size={20} color={colors.text} />
+                  <Text style={[styles.dropdownItemText, { color: colors.text }]}>موظف قلم محكمة</Text>
+                </TouchableOpacity>
+              )}
+              {userData?.has_admin_role && (
+                <TouchableOpacity
+                  style={styles.dropdownItem}
+                  onPress={() => handleRoleSwitch('admin')}
+                >
+                  <Ionicons name="shield" size={20} color={colors.text} />
+                  <Text style={[styles.dropdownItemText, { color: colors.text }]}>مسؤول</Text>
+                </TouchableOpacity>
+              )}
+            </View>
+          </Pressable>
+        </Modal>
+      )}
 
       {/* Sidebar */}
       <Modal
@@ -420,6 +565,11 @@ export default function LawyerDashboard() {
             ))}
           </View>
         </View>
+
+        {/* Palestinian Judiciary News */}
+        <View style={{ marginTop: 20 }}>
+          <PalestinianNews limit={50} />
+        </View>
       </ScrollView>
     </View>
   );
@@ -452,6 +602,54 @@ const styles = StyleSheet.create({
   headerTitle: {
     fontSize: 18,
     fontFamily: 'Cairo_700Bold',
+  },
+  roleDropdownButton: {
+    flexDirection: 'row-reverse',
+    alignItems: 'center',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 8,
+    backgroundColor: 'rgba(59, 130, 246, 0.1)',
+  },
+  roleFixedButton: {
+    flexDirection: 'row-reverse',
+    alignItems: 'center',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+  },
+  roleDropdownText: {
+    fontSize: 14,
+    fontFamily: 'Cairo_700Bold',
+  },
+  dropdownOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.3)',
+    justifyContent: 'flex-start',
+    alignItems: 'center',
+    paddingTop: Platform.OS === 'ios' ? 90 : 80,
+  },
+  dropdownMenu: {
+    minWidth: 200,
+    borderRadius: 12,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.2,
+    shadowRadius: 8,
+    elevation: 8,
+    overflow: 'hidden',
+  },
+  dropdownItem: {
+    flexDirection: 'row-reverse',
+    alignItems: 'center',
+    padding: 16,
+    gap: 12,
+  },
+  dropdownItemActive: {
+    backgroundColor: 'rgba(16, 185, 129, 0.1)',
+  },
+  dropdownItemText: {
+    fontSize: 15,
+    fontFamily: 'Cairo_400Regular',
   },
   headerRight: {
     flexDirection: 'row',
@@ -669,10 +867,10 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'wrap',
     justifyContent: 'space-between',
-    rowGap: 8,
+    gap: 10,
   },
   actionButton: {
-    width: '32%',
+    width: '31%',
     height: 80,
     marginBottom: 8,
   },

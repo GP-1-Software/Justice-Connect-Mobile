@@ -5,12 +5,12 @@
 
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { 
-    Bell, 
-    Moon, 
-    Sun, 
-    Menu, 
-    X, 
+import {
+    Bell,
+    Moon,
+    Sun,
+    Menu,
+    X,
     Home,
     Inbox,
     FileText,
@@ -21,17 +21,20 @@ import {
     LogOut,
     ChevronDown,
     Gavel,
-    FolderOpen
+    FolderOpen,
+    Building2
 } from 'lucide-react';
 import { supabase } from '../../supabaseClient';
+import { getAuthHeaders } from '../../utils/authHelpers';
+import RoleSwitcher from '../RoleSwitcher';
 
 const CourtClerkHeader = ({ title, subtitle }) => {
     const navigate = useNavigate();
     const location = useLocation();
     const [darkMode, setDarkMode] = useState(() => {
         if (typeof window !== 'undefined') {
-            return localStorage.getItem('darkMode') === 'true' || 
-                   document.documentElement.classList.contains('dark');
+            return localStorage.getItem('darkMode') === 'true' ||
+                document.documentElement.classList.contains('dark');
         }
         return false;
     });
@@ -41,6 +44,7 @@ const CourtClerkHeader = ({ title, subtitle }) => {
     const [showMobileMenu, setShowMobileMenu] = useState(false);
     const [showUserMenu, setShowUserMenu] = useState(false);
     const [clerkInfo, setClerkInfo] = useState(null);
+    const [assignedCourt, setAssignedCourt] = useState(null);
     const notificationRef = useRef(null);
     const userMenuRef = useRef(null);
 
@@ -52,7 +56,7 @@ const CourtClerkHeader = ({ title, subtitle }) => {
         { path: '/court-clerk/registration', label: 'التسجيل', icon: FileText },
         { path: '/court-clerk/hearings', label: 'الجلسات', icon: Calendar },
         { path: '/court-clerk/decisions', label: 'القرارات', icon: Scale },
-        { path: '/court-clerk/services', label: 'التبليغات', icon: Users },
+        //    { path: '/court-clerk/services', label: 'التبليغات', icon: Users },
     ];
 
     // Load clerk info
@@ -67,6 +71,29 @@ const CourtClerkHeader = ({ title, subtitle }) => {
             }
         }
     }, []);
+
+    // Fetch assigned court
+    useEffect(() => {
+        const fetchAssignedCourt = async () => {
+            try {
+                const response = await fetch('http://localhost:5000/api/court-clerk/my-courts', {
+                    headers: getAuthHeaders()
+                });
+                if (response.ok) {
+                    const data = await response.json();
+                    if (data.data?.primary_court) {
+                        setAssignedCourt(data.data.primary_court);
+                    }
+                }
+            } catch (error) {
+                console.error('Error fetching assigned court:', error);
+            }
+        };
+
+        if (clerkInfo?.user_id) {
+            fetchAssignedCourt();
+        }
+    }, [clerkInfo]);
 
     // Toggle dark mode
     const toggleDarkMode = () => {
@@ -83,16 +110,16 @@ const CourtClerkHeader = ({ title, subtitle }) => {
     // Load notifications
     useEffect(() => {
         if (!clerkInfo?.user_id) return;
-        
+
         loadNotifications();
-        
-        // Subscribe to new notifications for this clerk
+
+        // Subscribe to notification changes for this clerk
         const channel = supabase
             .channel(`clerk-notifications-${clerkInfo.user_id}`)
-            .on('postgres_changes', 
-                { 
-                    event: 'INSERT', 
-                    schema: 'public', 
+            .on('postgres_changes',
+                {
+                    event: 'INSERT',
+                    schema: 'public',
                     table: 'notifications',
                     filter: `user_id=eq.${clerkInfo.user_id}`
                 },
@@ -105,6 +132,44 @@ const CourtClerkHeader = ({ title, subtitle }) => {
                     }
                 }
             )
+            .on('postgres_changes',
+                {
+                    event: 'UPDATE',
+                    schema: 'public',
+                    table: 'notifications',
+                    filter: `user_id=eq.${clerkInfo.user_id}`
+                },
+                (payload) => {
+                    if (payload.new) {
+                        setNotifications(prev =>
+                            prev.map(n => n.notification_id === payload.new.notification_id ? payload.new : n)
+                        );
+                        // Recalculate unread count
+                        setNotifications(prev => {
+                            setUnreadCount(prev.filter(n => !n.is_read).length);
+                            return prev;
+                        });
+                    }
+                }
+            )
+            .on('postgres_changes',
+                {
+                    event: 'DELETE',
+                    schema: 'public',
+                    table: 'notifications',
+                    filter: `user_id=eq.${clerkInfo.user_id}`
+                },
+                (payload) => {
+                    if (payload.old) {
+                        setNotifications(prev => prev.filter(n => n.notification_id !== payload.old.notification_id));
+                        // Recalculate unread count after deletion
+                        setNotifications(prev => {
+                            setUnreadCount(prev.filter(n => !n.is_read).length);
+                            return prev;
+                        });
+                    }
+                }
+            )
             .subscribe();
 
         return () => {
@@ -114,7 +179,7 @@ const CourtClerkHeader = ({ title, subtitle }) => {
 
     const loadNotifications = async () => {
         if (!clerkInfo?.user_id) return;
-        
+
         try {
             const { data, error } = await supabase
                 .from('notifications')
@@ -139,7 +204,7 @@ const CourtClerkHeader = ({ title, subtitle }) => {
                 .update({ is_read: true })
                 .eq('notification_id', notificationId);
 
-            setNotifications(prev => 
+            setNotifications(prev =>
                 prev.map(n => n.notification_id === notificationId ? { ...n, is_read: true } : n)
             );
             setUnreadCount(prev => Math.max(0, prev - 1));
@@ -150,7 +215,7 @@ const CourtClerkHeader = ({ title, subtitle }) => {
 
     const markAllAsRead = async () => {
         if (!clerkInfo?.user_id) return;
-        
+
         try {
             await supabase
                 .from('notifications')
@@ -207,23 +272,36 @@ const CourtClerkHeader = ({ title, subtitle }) => {
             <header className="bg-white dark:bg-gray-800 shadow-md border-b border-gray-200 dark:border-gray-700 sticky top-0 z-50">
                 <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
                     <div className="flex items-center justify-between h-16">
-                        
+
                         {/* Logo & Title */}
-                        <div className="flex items-center gap-3">
+                        <div className="flex items-center gap-2 sm:gap-3">
+                            {/* Hamburger Menu Button */}
                             <button
                                 onClick={() => setShowMobileMenu(!showMobileMenu)}
-                                className="lg:hidden p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 transition"
+                                className="lg:hidden p-2.5 rounded-xl bg-gray-100 dark:bg-gray-700 hover:bg-gray-200 dark:hover:bg-gray-600 transition active:scale-95"
                             >
-                                {showMobileMenu ? <X size={24} /> : <Menu size={24} />}
+                                {showMobileMenu ? (
+                                    <X size={22} className="text-gray-700 dark:text-gray-200" />
+                                ) : (
+                                    <Menu size={22} className="text-gray-700 dark:text-gray-200" />
+                                )}
                             </button>
-                            
+
+                            {/* Logo and Title */}
                             <div className="flex items-center gap-2">
-                                <div className="w-10 h-10 bg-gradient-to-br from-blue-600 to-cyan-500 rounded-xl flex items-center justify-center shadow-lg">
-                                    <Gavel className="w-6 h-6 text-white" />
+                                <div className="w-9 h-9 sm:w-10 sm:h-10 bg-gradient-to-br from-blue-600 to-cyan-500 rounded-xl flex items-center justify-center shadow-lg flex-shrink-0">
+                                    <Gavel className="w-5 h-5 sm:w-6 sm:h-6 text-white" />
                                 </div>
-                                <div className="hidden sm:block">
-                                    <h1 className="text-lg font-bold text-gray-900 dark:text-white">قلم المحكمة</h1>
-                                    <p className="text-xs text-gray-500 dark:text-gray-400">نظام إدارة القضايا</p>
+                                <div>
+                                    <h1 className="text-sm sm:text-lg font-bold text-gray-900 dark:text-white">قلم المحكمة</h1>
+                                    {assignedCourt ? (
+                                        <p className="text-[10px] sm:text-xs text-blue-600 dark:text-blue-400 flex items-center gap-1">
+                                            <Building2 size={10} className="sm:w-3 sm:h-3 flex-shrink-0" />
+                                            <span className="truncate max-w-[100px] sm:max-w-none">{assignedCourt.court_name}</span>
+                                        </p>
+                                    ) : (
+                                        <p className="text-[10px] sm:text-xs text-gray-500 dark:text-gray-400">نظام إدارة القضايا</p>
+                                    )}
                                 </div>
                             </div>
                         </div>
@@ -237,11 +315,10 @@ const CourtClerkHeader = ({ title, subtitle }) => {
                                     <button
                                         key={item.path}
                                         onClick={() => navigate(item.path)}
-                                        className={`flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium transition-all ${
-                                            isActive 
-                                                ? 'bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300' 
-                                                : 'text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'
-                                        }`}
+                                        className={`flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium transition-all ${isActive
+                                            ? 'bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300'
+                                            : 'text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'
+                                            }`}
                                     >
                                         <Icon size={18} />
                                         <span>{item.label}</span>
@@ -251,26 +328,33 @@ const CourtClerkHeader = ({ title, subtitle }) => {
                         </nav>
 
                         {/* Right Side Actions */}
-                        <div className="flex items-center gap-2">
-                            
+                        <div className="flex items-center gap-1 sm:gap-2">
+
+                            {/* Role Switcher - Hidden on mobile */}
+                            <div className="hidden lg:block">
+                                <RoleSwitcher />
+                            </div>
+
                             {/* Dark Mode Toggle */}
                             <button
                                 onClick={toggleDarkMode}
-                                className="p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 transition text-gray-600 dark:text-gray-300"
+                                className="p-1.5 sm:p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 transition text-gray-600 dark:text-gray-300"
                                 title={darkMode ? 'الوضع الفاتح' : 'الوضع الداكن'}
                             >
-                                {darkMode ? <Sun size={20} /> : <Moon size={20} />}
+                                {darkMode ? <Sun size={18} className="sm:w-5 sm:h-5" /> : <Moon size={18} className="sm:w-5 sm:h-5" />}
                             </button>
+
+
 
                             {/* Notifications */}
                             <div className="relative" ref={notificationRef}>
                                 <button
                                     onClick={() => setShowNotifications(!showNotifications)}
-                                    className="relative p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 transition text-gray-600 dark:text-gray-300"
+                                    className="relative p-1.5 sm:p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 transition text-gray-600 dark:text-gray-300"
                                 >
-                                    <Bell size={20} />
+                                    <Bell size={18} className="sm:w-5 sm:h-5" />
                                     {unreadCount > 0 && (
-                                        <span className="absolute -top-1 -right-1 w-5 h-5 bg-red-500 text-white text-xs rounded-full flex items-center justify-center font-bold animate-pulse">
+                                        <span className="absolute -top-1 -right-1 w-4 h-4 sm:w-5 sm:h-5 bg-red-500 text-white text-[10px] sm:text-xs rounded-full flex items-center justify-center font-bold animate-pulse">
                                             {unreadCount > 9 ? '9+' : unreadCount}
                                         </span>
                                     )}
@@ -293,26 +377,22 @@ const CourtClerkHeader = ({ title, subtitle }) => {
                                                 </button>
                                             )}
                                         </div>
-                                        
+
                                         <div className="max-h-96 overflow-y-auto">
-                                            {notifications.length === 0 ? (
+                                            {notifications.filter(n => !n.is_read).length === 0 ? (
                                                 <div className="p-8 text-center text-gray-500 dark:text-gray-400">
                                                     <Bell size={40} className="mx-auto mb-3 opacity-30" />
-                                                    <p>لا توجد إشعارات</p>
+                                                    <p>لا توجد إشعارات جديدة</p>
                                                 </div>
                                             ) : (
-                                                notifications.map((notification) => (
+                                                notifications.filter(n => !n.is_read).map((notification) => (
                                                     <div
                                                         key={notification.notification_id}
                                                         onClick={() => markAsRead(notification.notification_id)}
-                                                        className={`p-4 border-b border-gray-100 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-700/50 cursor-pointer transition ${
-                                                            !notification.is_read ? 'bg-blue-50/50 dark:bg-blue-900/20' : ''
-                                                        }`}
+                                                        className="p-4 border-b border-gray-100 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-700/50 cursor-pointer transition bg-blue-50/50 dark:bg-blue-900/20"
                                                     >
                                                         <div className="flex items-start gap-3">
-                                                            <div className={`w-2 h-2 rounded-full mt-2 flex-shrink-0 ${
-                                                                !notification.is_read ? 'bg-blue-500' : 'bg-gray-300 dark:bg-gray-600'
-                                                            }`} />
+                                                            <div className="w-2 h-2 rounded-full mt-2 flex-shrink-0 bg-blue-500" />
                                                             <div className="flex-1 min-w-0">
                                                                 <p className="font-medium text-gray-900 dark:text-white text-sm">
                                                                     {notification.title}
@@ -329,7 +409,7 @@ const CourtClerkHeader = ({ title, subtitle }) => {
                                                 ))
                                             )}
                                         </div>
-                                        
+
                                         <div className="p-3 border-t border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-700/50">
                                             <button
                                                 onClick={() => {
@@ -349,15 +429,15 @@ const CourtClerkHeader = ({ title, subtitle }) => {
                             <div className="relative" ref={userMenuRef}>
                                 <button
                                     onClick={() => setShowUserMenu(!showUserMenu)}
-                                    className="flex items-center gap-2 p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 transition"
+                                    className="flex items-center gap-1 sm:gap-2 p-1 sm:p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 transition"
                                 >
-                                    <div className="w-8 h-8 bg-gradient-to-br from-blue-500 to-cyan-500 rounded-full flex items-center justify-center text-white font-bold text-sm">
+                                    <div className="w-7 h-7 sm:w-8 sm:h-8 bg-gradient-to-br from-blue-500 to-cyan-500 rounded-full flex items-center justify-center text-white font-bold text-xs sm:text-sm">
                                         {clerkInfo?.first_name?.[0] || 'م'}
                                     </div>
                                     <span className="hidden sm:block text-sm font-medium text-gray-700 dark:text-gray-200">
                                         {clerkInfo?.first_name || 'موظف'}
                                     </span>
-                                    <ChevronDown size={16} className="text-gray-400" />
+                                    <ChevronDown size={14} className="hidden sm:block text-gray-400" />
                                 </button>
 
                                 {showUserMenu && (
@@ -370,7 +450,12 @@ const CourtClerkHeader = ({ title, subtitle }) => {
                                                 {clerkInfo?.email || 'موظف قلم المحكمة'}
                                             </p>
                                         </div>
-                                        
+
+                                        {/* Role Switcher in Mobile Menu */}
+                                        <div className="lg:hidden px-2 py-2 border-b border-gray-200 dark:border-gray-700">
+                                            <RoleSwitcher />
+                                        </div>
+
                                         <div className="py-2">
                                             <button
                                                 onClick={() => {
@@ -411,11 +496,10 @@ const CourtClerkHeader = ({ title, subtitle }) => {
                                             navigate(item.path);
                                             setShowMobileMenu(false);
                                         }}
-                                        className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-medium transition-all ${
-                                            isActive 
-                                                ? 'bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300' 
-                                                : 'text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'
-                                        }`}
+                                        className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-medium transition-all ${isActive
+                                            ? 'bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300'
+                                            : 'text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'
+                                            }`}
                                     >
                                         <Icon size={20} />
                                         <span>{item.label}</span>

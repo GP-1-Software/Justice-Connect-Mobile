@@ -90,11 +90,12 @@ export default function Calendar() {
 
   const loadCalendarData = async (lawyerId: number) => {
     try {
-      // Load appointments
+      // Load appointments (exclude cancelled ones)
       const { data: appointmentsData, error: appointmentsError } = await supabase
         .from('appointments')
         .select('*')
         .eq('lawyer_id', lawyerId)
+        .neq('status', 'cancelled')
         .order('appointment_date', { ascending: true })
         .order('appointment_time', { ascending: true });
 

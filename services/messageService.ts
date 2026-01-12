@@ -1,6 +1,5 @@
 import { supabase } from '@/lib/supabase';
-
-const API_BASE_URL = process.env.EXPO_PUBLIC_API_URL || 'http://192.168.56.1:5000';
+import { API_BASE_URL } from '@/utils/apiConfig';
 
 // Get or create conversation
 export const getOrCreateConversation = async (

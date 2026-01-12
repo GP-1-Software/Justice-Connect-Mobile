@@ -2,18 +2,19 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { supabase } from '../supabaseClient';
 import Navbar from '../components/Navbar';
-import { Users, CheckCircle, XCircle, Clock, Mail, Phone, MapPin, CreditCard, User, Briefcase, AlertCircle, Shield, Crown, ArrowUp, Trash2, BarChart3, MessageSquare, FileText, Calendar, UserPlus } from 'lucide-react';
+import { Users, CheckCircle, XCircle, Clock, Mail, Phone, MapPin, CreditCard, User, Briefcase, AlertCircle, Shield, Crown, ArrowUp, Trash2, BarChart3, MessageSquare, FileText, Calendar, UserPlus, Scale, Building2, Plus, Edit, X, Search } from 'lucide-react';
 import { getPendingDeletionRequests, updateDeletionRequestStatus } from '../services/deletionRequestApi';
 import { getAllTicketsForAdmin, updateTicketStatus, addReplyToTicket } from '../services/supportApi';
+import { notifyDeletionRequestApproved, notifyDeletionRequestRejected } from '../services/notificationService';
 import { toast } from 'react-hot-toast';
 
 const AdminDashboard = () => {
   const navigate = useNavigate();
-  const [mainTab, setMainTab] = useState('users'); // 'users', 'lawyers', 'admins', 'super_admins', 'deletion_requests'
+  const [mainTab, setMainTab] = useState('users'); // 'users', 'lawyers', 'admins', 'super_admins', 'deletion_requests', 'court_clerks', 'courts'
   const [userStatusTab, setUserStatusTab] = useState('pending'); // 'pending', 'approved', 'rejected'
   const [displayData, setDisplayData] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [statusCounts, setStatusCounts] = useState({ pending: 0, approved: 0, rejected: 0 });
+  const [statusCounts, setStatusCounts] = useState({ pending: 0, approved: 0, rejected: 0, banned: 0 });
   const [selectedUser, setSelectedUser] = useState(null);
   const [rejectionReason, setRejectionReason] = useState('');
   const [currentAdmin, setCurrentAdmin] = useState(null);
@@ -33,6 +34,25 @@ const AdminDashboard = () => {
   // Role Assignment State
   const [showAssignRoleModal, setShowAssignRoleModal] = useState(false);
   const [assignRoleData, setAssignRoleData] = useState({ idNumber: '', role: 'lawyer' });
+
+  // Court Clerks state
+  const [courtClerks, setCourtClerks] = useState([]);
+  const [courts, setCourts] = useState([]);
+  const [showAddClerkModal, setShowAddClerkModal] = useState(false);
+  const [showAddCourtModal, setShowAddCourtModal] = useState(false);
+  const [showEditCourtModal, setShowEditCourtModal] = useState(false);
+  const [selectedCourt, setSelectedCourt] = useState(null);
+  const [newClerkData, setNewClerkData] = useState({ idNumber: '', courtId: '' });
+  const [newCourtData, setNewCourtData] = useState({ court_name: '', court_type: '', city: '', is_active: true });
+  const [approvedUsers, setApprovedUsers] = useState([]);
+
+  // Ban/Suspend State
+  const [showBanModal, setShowBanModal] = useState(false);
+  const [userToBan, setUserToBan] = useState(null);
+  const [banReason, setBanReason] = useState('');
+
+  // Search State
+  const [searchQuery, setSearchQuery] = useState('');
 
   const handleAssignRole = async (e) => {
     e.preventDefault();
@@ -82,6 +102,8 @@ const AdminDashboard = () => {
     }
 
     setCurrentAdmin(userData);
+    console.log('🔍 Current Admin:', userData); // Debug
+    console.log('🔍 Admin Role:', userData.role); // Debug
     fetchData();
 
     // Fetch deletion requests if on that tab
@@ -89,6 +111,12 @@ const AdminDashboard = () => {
       fetchDeletionRequests();
     } else if (mainTab === 'support_tickets') {
       fetchSupportTickets();
+    } else if (mainTab === 'court_clerks') {
+      fetchCourtClerks();
+      fetchCourts();
+      fetchApprovedUsers();
+    } else if (mainTab === 'courts') {
+      fetchCourts();
     }
   }, [navigate, mainTab, userStatusTab]);
 
@@ -118,24 +146,31 @@ const AdminDashboard = () => {
           .from(table)
           .select('*', { count: 'exact', head: true })
           .eq('account_status', 'rejected');
+        const countBanned = supabase
+          .from(table)
+          .select('*', { count: 'exact', head: true })
+          .eq('account_status', 'banned');
 
-        const [listRes, pendRes, apprRes, rejRes] = await Promise.all([
+        const [listRes, pendRes, apprRes, rejRes, banRes] = await Promise.all([
           listPromise,
           countPending,
           countApproved,
-          countRejected
+          countRejected,
+          countBanned
         ]);
 
         if (listRes.error) throw listRes.error;
         if (pendRes.error) throw pendRes.error;
         if (apprRes.error) throw apprRes.error;
         if (rejRes.error) throw rejRes.error;
+        if (banRes.error) throw banRes.error;
 
         setDisplayData(listRes.data || []);
         setStatusCounts({
           pending: pendRes.count || 0,
           approved: apprRes.count || 0,
-          rejected: rejRes.count || 0
+          rejected: rejRes.count || 0,
+          banned: banRes.count || 0
         });
       } else if (mainTab === 'admins') {
         const { data, error } = await supabase
@@ -161,6 +196,238 @@ const AdminDashboard = () => {
       alert('حدث خطأ أثناء جلب البيانات');
     } finally {
       setLoading(false);
+    }
+  };
+
+  // Court Clerks Functions
+  const fetchCourtClerks = async () => {
+    try {
+      const { data, error } = await supabase
+        .from('court_clerks')
+        .select(`
+          *,
+          users:user_id (user_id, first_name, last_name, email, phone, id_number),
+          courts:court_id (court_id, court_name, court_type, city)
+        `)
+        .order('created_at', { ascending: false });
+
+      if (error) throw error;
+      setCourtClerks(data || []);
+    } catch (error) {
+      console.error('Error fetching court clerks:', error);
+    }
+  };
+
+  const fetchCourts = async () => {
+    try {
+      const { data, error } = await supabase
+        .from('courts')
+        .select('*')
+        .order('court_name', { ascending: true });
+
+      if (error) throw error;
+      setCourts(data || []);
+    } catch (error) {
+      console.error('Error fetching courts:', error);
+    }
+  };
+
+  const fetchApprovedUsers = async () => {
+    try {
+      const { data, error } = await supabase
+        .from('users')
+        .select('user_id, first_name, last_name, id_number, email')
+        .eq('account_status', 'approved')
+        .order('first_name', { ascending: true });
+
+      if (error) throw error;
+      setApprovedUsers(data || []);
+    } catch (error) {
+      console.error('Error fetching approved users:', error);
+    }
+  };
+
+  const handleAddCourtClerk = async () => {
+    if (!newClerkData.idNumber || !newClerkData.courtId) {
+      toast.error('يرجى إدخال جميع البيانات المطلوبة');
+      return;
+    }
+
+    setProcessing(true);
+    try {
+      // Find user by id_number
+      const { data: userData, error: userError } = await supabase
+        .from('users')
+        .select('user_id')
+        .eq('id_number', newClerkData.idNumber)
+        .single();
+
+      if (userError || !userData) {
+        toast.error('المستخدم غير موجود');
+        setProcessing(false);
+        return;
+      }
+
+      // Check if already a court clerk
+      const { data: existingClerk } = await supabase
+        .from('court_clerks')
+        .select('clerk_id')
+        .eq('user_id', userData.user_id)
+        .single();
+
+      if (existingClerk) {
+        toast.error('هذا المستخدم مسجل كموظف قلم محكمة بالفعل');
+        setProcessing(false);
+        return;
+      }
+
+      // Insert into court_clerks
+      const { error: insertError } = await supabase
+        .from('court_clerks')
+        .insert({
+          user_id: userData.user_id,
+          court_id: parseInt(newClerkData.courtId),
+          is_active: true
+        });
+
+      if (insertError) throw insertError;
+
+      // Add role to user_roles
+      await supabase
+        .from('user_roles')
+        .insert({
+          id_number: newClerkData.idNumber,
+          role: 'court_clerk'
+        });
+
+      // Update user's user_type
+      await supabase
+        .from('users')
+        .update({ user_type: 'court_clerk' })
+        .eq('user_id', userData.user_id);
+
+      toast.success('تم إضافة موظف قلم المحكمة بنجاح');
+      setShowAddClerkModal(false);
+      setNewClerkData({ idNumber: '', courtId: '' });
+      fetchCourtClerks();
+    } catch (error) {
+      console.error('Error adding court clerk:', error);
+      toast.error('حدث خطأ أثناء إضافة الموظف');
+    } finally {
+      setProcessing(false);
+    }
+  };
+
+  const handleRemoveCourtClerk = async (clerkId, userId, idNumber) => {
+    if (!window.confirm('هل أنت متأكد من إزالة هذا الموظف من قلم المحكمة؟')) {
+      return;
+    }
+
+    try {
+      // Delete from court_clerks
+      const { error } = await supabase
+        .from('court_clerks')
+        .delete()
+        .eq('clerk_id', clerkId);
+
+      if (error) throw error;
+
+      // Remove role from user_roles
+      await supabase
+        .from('user_roles')
+        .delete()
+        .eq('id_number', idNumber)
+        .eq('role', 'court_clerk');
+
+      // Update user's user_type back to client
+      await supabase
+        .from('users')
+        .update({ user_type: 'client' })
+        .eq('user_id', userId);
+
+      toast.success('تم إزالة الموظف بنجاح');
+      fetchCourtClerks();
+    } catch (error) {
+      console.error('Error removing court clerk:', error);
+      toast.error('حدث خطأ أثناء إزالة الموظف');
+    }
+  };
+
+  const handleAddCourt = async () => {
+    if (!newCourtData.court_name || !newCourtData.court_type || !newCourtData.city) {
+      toast.error('يرجى إدخال جميع البيانات المطلوبة');
+      return;
+    }
+
+    setProcessing(true);
+    try {
+      const { error } = await supabase
+        .from('courts')
+        .insert({
+          court_name: newCourtData.court_name,
+          court_type: newCourtData.court_type,
+          city: newCourtData.city,
+          is_active: newCourtData.is_active
+        });
+
+      if (error) throw error;
+
+      toast.success('تم إضافة المحكمة بنجاح');
+      setShowAddCourtModal(false);
+      setNewCourtData({ court_name: '', court_type: '', city: '', is_active: true });
+      fetchCourts();
+    } catch (error) {
+      console.error('Error adding court:', error);
+      toast.error('حدث خطأ أثناء إضافة المحكمة');
+    } finally {
+      setProcessing(false);
+    }
+  };
+
+  const handleUpdateCourt = async () => {
+    if (!selectedCourt) return;
+
+    setProcessing(true);
+    try {
+      const { error } = await supabase
+        .from('courts')
+        .update({
+          court_name: newCourtData.court_name,
+          court_type: newCourtData.court_type,
+          city: newCourtData.city,
+          is_active: newCourtData.is_active
+        })
+        .eq('court_id', selectedCourt.court_id);
+
+      if (error) throw error;
+
+      toast.success('تم تحديث المحكمة بنجاح');
+      setShowEditCourtModal(false);
+      setSelectedCourt(null);
+      setNewCourtData({ court_name: '', court_type: '', city: '', is_active: true });
+      fetchCourts();
+    } catch (error) {
+      console.error('Error updating court:', error);
+      toast.error('حدث خطأ أثناء تحديث المحكمة');
+    } finally {
+      setProcessing(false);
+    }
+  };
+
+  const handleToggleCourtStatus = async (court) => {
+    try {
+      const { error } = await supabase
+        .from('courts')
+        .update({ is_active: !court.is_active })
+        .eq('court_id', court.court_id);
+
+      if (error) throw error;
+
+      toast.success(court.is_active ? 'تم تعطيل المحكمة' : 'تم تفعيل المحكمة');
+      fetchCourts();
+    } catch (error) {
+      console.error('Error toggling court status:', error);
+      toast.error('حدث خطأ');
     }
   };
 
@@ -219,6 +486,99 @@ const AdminDashboard = () => {
     } catch (error) {
       console.error('Error rejecting user:', error);
       alert('حدث خطأ أثناء رفض المستخدم');
+    }
+  };
+
+  // Ban User
+  const handleBanUser = async () => {
+    if (!userToBan) return;
+
+    try {
+      setProcessing(true);
+
+      // Determine table and ID column based on tab
+      let table, idColumn, userId;
+      if (mainTab === 'users') {
+        table = 'users';
+        idColumn = 'user_id';
+        userId = userToBan.user_id;
+      } else if (mainTab === 'lawyers') {
+        table = 'lawyers';
+        idColumn = 'lawyer_id';
+        userId = userToBan.lawyer_id;
+      } else if (mainTab === 'admins' || mainTab === 'super_admins') {
+        table = 'admins';
+        idColumn = 'admin_id';
+        userId = userToBan.admin_id;
+      }
+
+      const { error } = await supabase
+        .from(table)
+        .update({
+          account_status: 'banned',
+          ban_reason: banReason || null,
+          banned_at: new Date().toISOString()
+        })
+        .eq(idColumn, userId);
+
+      if (error) throw error;
+
+      toast.success('تم حظر المستخدم بنجاح');
+      setShowBanModal(false);
+      setUserToBan(null);
+      setBanReason('');
+      fetchData();
+    } catch (error) {
+      console.error('Error banning user:', error);
+      toast.error('حدث خطأ أثناء حظر المستخدم');
+    } finally {
+      setProcessing(false);
+    }
+  };
+
+  // Unban User
+  const handleUnbanUser = async (user) => {
+    if (!window.confirm(`هل أنت متأكد من إلغاء حظر ${user.first_name} ${user.last_name}؟`)) {
+      return;
+    }
+
+    try {
+      setProcessing(true);
+
+      // Determine table and ID column based on tab
+      let table, idColumn, userId;
+      if (mainTab === 'users') {
+        table = 'users';
+        idColumn = 'user_id';
+        userId = user.user_id;
+      } else if (mainTab === 'lawyers') {
+        table = 'lawyers';
+        idColumn = 'lawyer_id';
+        userId = user.lawyer_id;
+      } else if (mainTab === 'admins' || mainTab === 'super_admins') {
+        table = 'admins';
+        idColumn = 'admin_id';
+        userId = user.admin_id;
+      }
+
+      const { error } = await supabase
+        .from(table)
+        .update({
+          account_status: 'approved',
+          ban_reason: null,
+          banned_at: null
+        })
+        .eq(idColumn, userId);
+
+      if (error) throw error;
+
+      toast.success('تم إلغاء حظر المستخدم بنجاح');
+      fetchData();
+    } catch (error) {
+      console.error('Error unbanning user:', error);
+      toast.error('حدث خطأ أثناء إلغاء الحظر');
+    } finally {
+      setProcessing(false);
     }
   };
 
@@ -397,7 +757,12 @@ const AdminDashboard = () => {
       );
 
       if (result.success) {
-        alert('تمت الموافقة على حذف الحساب بنجاح');
+        // Send notification to the user
+        const userId = selectedRequest.user_id || selectedRequest.lawyer_id;
+        const userType = selectedRequest.user_type;
+        await notifyDeletionRequestApproved(userId, userType);
+
+        toast.success('تمت الموافقة على حذف الحساب بنجاح');
         setSelectedRequest(null);
         setAdminNotes('');
         fetchDeletionRequests();
@@ -428,7 +793,12 @@ const AdminDashboard = () => {
       );
 
       if (result.success) {
-        alert('تم رفض الطلب بنجاح');
+        // Send notification to the user with rejection reason
+        const userId = selectedRequest.user_id || selectedRequest.lawyer_id;
+        const userType = selectedRequest.user_type;
+        await notifyDeletionRequestRejected(userId, userType, adminNotes);
+
+        toast.success('تم رفض الطلب بنجاح');
         setSelectedRequest(null);
         setAdminNotes('');
         fetchDeletionRequests();
@@ -441,6 +811,26 @@ const AdminDashboard = () => {
     } finally {
       setProcessing(false);
     }
+  };
+
+  // Filter users based on search query
+  const filterUsers = (users) => {
+    if (!searchQuery.trim()) return users;
+
+    const query = searchQuery.toLowerCase();
+    return users.filter(user => {
+      const fullName = `${user.first_name || ''} ${user.last_name || ''}`.toLowerCase();
+      const email = (user.email || '').toLowerCase();
+      const phone = (user.phone || '').toLowerCase();
+      const idNumber = (user.id_number || '').toLowerCase();
+      const city = (user.city || '').toLowerCase();
+
+      return fullName.includes(query) ||
+        email.includes(query) ||
+        phone.includes(query) ||
+        idNumber.includes(query) ||
+        city.includes(query);
+    });
   };
 
   const UserCard = ({ user }) => {
@@ -461,62 +851,63 @@ const AdminDashboard = () => {
     const IconComponent = userType.icon;
 
     return (
-      <div className="bg-white dark:bg-gray-800 rounded-xl shadow-lg p-6 hover:shadow-xl transition">
-        <div className="flex items-start justify-between mb-4">
-          <div className="flex items-center space-x-3 space-x-reverse">
-            <div className="p-3 bg-blue-100 dark:bg-blue-900/30 rounded-full">
-              <IconComponent className="h-6 w-6 text-blue-600 dark:text-blue-400" />
+      <div className="bg-white dark:bg-gray-800 rounded-xl shadow-lg p-4 sm:p-6 hover:shadow-xl transition">
+        <div className="flex items-start justify-between mb-3 sm:mb-4">
+          <div className="flex items-center gap-2 sm:gap-3">
+            <div className="p-2 sm:p-3 bg-blue-100 dark:bg-blue-900/30 rounded-full">
+              <IconComponent className="h-5 w-5 sm:h-6 sm:w-6 text-blue-600 dark:text-blue-400" />
             </div>
-            <div>
-              <h3 className="text-xl font-bold text-gray-900 dark:text-white">
+            <div className="min-w-0">
+              <h3 className="text-base sm:text-xl font-bold text-gray-900 dark:text-white truncate">
                 {user.first_name} {user.last_name}
               </h3>
-              <span className={`inline-block px-3 py-1 rounded-full text-xs font-semibold ${userType.color}`}>
+              <span className={`inline-block px-2 sm:px-3 py-0.5 sm:py-1 rounded-full text-xs font-semibold ${userType.color}`}>
                 {userType.label}
               </span>
             </div>
           </div>
         </div>
 
-        <div className="space-y-3 mb-4">
-          <div className="flex items-center space-x-2 space-x-reverse text-gray-600 dark:text-gray-300">
-            <Mail className="h-4 w-4" />
-            <span className="text-sm">{user.email}</span>
+        {/* User Info - Compact Grid */}
+        <div className="grid grid-cols-2 gap-2 mb-4 text-xs sm:text-sm">
+          <div className="flex items-center gap-1.5 text-gray-600 dark:text-gray-300 bg-gray-50 dark:bg-gray-700/50 rounded-lg px-2 py-1.5">
+            <Mail className="h-3.5 w-3.5 flex-shrink-0 text-blue-500" />
+            <span className="truncate">{user.email}</span>
           </div>
-          <div className="flex items-center space-x-2 space-x-reverse text-gray-600 dark:text-gray-300">
-            <Phone className="h-4 w-4" />
-            <span className="text-sm">{user.phone}</span>
+          <div className="flex items-center gap-1.5 text-gray-600 dark:text-gray-300 bg-gray-50 dark:bg-gray-700/50 rounded-lg px-2 py-1.5">
+            <Phone className="h-3.5 w-3.5 flex-shrink-0 text-green-500" />
+            <span className="truncate" dir="ltr">{user.phone}</span>
           </div>
-          <div className="flex items-center space-x-2 space-x-reverse text-gray-600 dark:text-gray-300">
-            <MapPin className="h-4 w-4" />
-            <span className="text-sm">{user.city}</span>
+          <div className="flex items-center gap-1.5 text-gray-600 dark:text-gray-300 bg-gray-50 dark:bg-gray-700/50 rounded-lg px-2 py-1.5">
+            <MapPin className="h-3.5 w-3.5 flex-shrink-0 text-red-500" />
+            <span className="truncate">{user.city}</span>
           </div>
-          <div className="flex items-center space-x-2 space-x-reverse text-gray-600 dark:text-gray-300">
-            <CreditCard className="h-4 w-4" />
-            <span className="text-sm">{user.id_number}</span>
-          </div>
-          <div className="flex items-center space-x-2 space-x-reverse text-gray-500 dark:text-gray-400">
-            <Clock className="h-4 w-4" />
-            <span className="text-xs">
-              تاريخ التسجيل: {new Date(user.created_at).toLocaleDateString('ar-EG')}
-            </span>
+          <div className="flex items-center gap-1.5 text-gray-600 dark:text-gray-300 bg-gray-50 dark:bg-gray-700/50 rounded-lg px-2 py-1.5">
+            <CreditCard className="h-3.5 w-3.5 flex-shrink-0 text-purple-500" />
+            <span className="truncate" dir="ltr">{user.id_number}</span>
           </div>
         </div>
 
+        {/* Registration Date */}
+        <div className="flex items-center gap-1.5 text-gray-500 dark:text-gray-400 text-xs mb-3 justify-center bg-gray-100 dark:bg-gray-700 rounded-lg py-1.5">
+          <Clock className="h-3.5 w-3.5" />
+          <span>تاريخ التسجيل: {new Date(user.created_at).toLocaleDateString('ar-EG')}</span>
+        </div>
+
         {(mainTab === 'users' || mainTab === 'lawyers') && userStatusTab === 'pending' && (
-          <div className="flex space-x-3 space-x-reverse">
+          <div className="grid grid-cols-2 gap-2">
             <button
               onClick={() => handleApprove(user.user_id || user.lawyer_id)}
-              className="flex-1 flex items-center justify-center space-x-2 space-x-reverse px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 transition font-semibold"
+              className="flex items-center justify-center gap-1.5 px-3 py-2.5 bg-gradient-to-r from-green-500 to-green-600 text-white rounded-xl hover:from-green-600 hover:to-green-700 transition font-semibold text-sm shadow-md"
             >
-              <CheckCircle className="h-5 w-5" />
+              <CheckCircle className="h-4 w-4" />
               <span>قبول</span>
             </button>
             <button
               onClick={() => setSelectedUser(user)}
-              className="flex-1 flex items-center justify-center space-x-2 space-x-reverse px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition font-semibold"
+              className="flex items-center justify-center gap-1.5 px-3 py-2.5 bg-gradient-to-r from-red-500 to-red-600 text-white rounded-xl hover:from-red-600 hover:to-red-700 transition font-semibold text-sm shadow-md"
             >
-              <XCircle className="h-5 w-5" />
+              <XCircle className="h-4 w-4" />
               <span>رفض</span>
             </button>
           </div>
@@ -537,6 +928,17 @@ const AdminDashboard = () => {
                 <span>ترقية إلى مسؤول</span>
               </button>
             )}
+            {/* Ban Button */}
+            <button
+              onClick={() => {
+                setUserToBan(user);
+                setShowBanModal(true);
+              }}
+              className="w-full flex items-center justify-center space-x-2 space-x-reverse px-4 py-2 bg-red-100 text-red-600 rounded-lg hover:bg-red-200 transition font-semibold"
+            >
+              <XCircle className="h-5 w-5" />
+              <span>حظر</span>
+            </button>
           </div>
         )}
 
@@ -547,15 +949,50 @@ const AdminDashboard = () => {
           </div>
         )}
 
+        {/* Banned Users */}
+        {(mainTab === 'users' || mainTab === 'lawyers') && userStatusTab === 'banned' && (
+          <div className="space-y-2">
+            <div className="flex items-center justify-center space-x-2 space-x-reverse px-4 py-2 bg-gray-800 dark:bg-gray-900 text-white rounded-lg font-semibold">
+              <XCircle className="h-5 w-5" />
+              <span>محظور</span>
+            </div>
+            {user.ban_reason && (
+              <p className="text-sm text-gray-500 dark:text-gray-400">
+                السبب: {user.ban_reason}
+              </p>
+            )}
+            <button
+              onClick={() => handleUnbanUser(user)}
+              className="w-full flex items-center justify-center space-x-2 space-x-reverse px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 transition font-semibold"
+            >
+              <CheckCircle className="h-5 w-5" />
+              <span>إلغاء الحظر</span>
+            </button>
+          </div>
+        )}
+
         {/* Admin/Super Admin Actions */}
         {(mainTab === 'admins' || mainTab === 'super_admins') && currentAdmin?.role === 'super_admin' && user.role !== 'super_admin' && (
-          <button
-            onClick={() => handleDemoteAdmin(user)}
-            className="w-full flex items-center justify-center space-x-2 space-x-reverse px-4 py-2 bg-orange-600 text-white rounded-lg hover:bg-orange-700 transition font-semibold"
-          >
-            <ArrowUp className="h-5 w-5 rotate-180" />
-            <span>تخفيض إلى مستخدم</span>
-          </button>
+          <>
+            <button
+              onClick={() => handleDemoteAdmin(user)}
+              className="w-full flex items-center justify-center space-x-2 space-x-reverse px-4 py-2 bg-orange-600 text-white rounded-lg hover:bg-orange-700 transition font-semibold"
+            >
+              <ArrowUp className="h-5 w-5 rotate-180" />
+              <span>تخفيض إلى مستخدم</span>
+            </button>
+            {/* Ban Admin Button */}
+            <button
+              onClick={() => {
+                setUserToBan(user);
+                setShowBanModal(true);
+              }}
+              className="w-full flex items-center justify-center space-x-2 space-x-reverse px-4 py-2 bg-red-100 text-red-600 rounded-lg hover:bg-red-200 transition font-semibold mt-2"
+            >
+              <XCircle className="h-5 w-5" />
+              <span>حظر</span>
+            </button>
+          </>
         )}
       </div>
     );
@@ -614,33 +1051,95 @@ const AdminDashboard = () => {
         </div>
       )}
       <Navbar />
-      <div className="min-h-screen bg-gradient-to-br from-blue-50 via-white to-cyan-50 dark:from-gray-900 dark:via-gray-800 dark:to-gray-900 pt-20 px-4 py-12 transition-colors duration-300">
+      <div className="h-[calc(100vh-4rem)] mt-16 overflow-y-auto overflow-x-hidden scrollbar-thin scrollbar-thumb-gray-300 dark:scrollbar-thumb-gray-600 scrollbar-track-transparent bg-gradient-to-br from-blue-50 via-white to-cyan-50 dark:from-gray-900 dark:via-gray-800 dark:to-gray-900 px-3 sm:px-4 lg:px-6 py-4 sm:py-8 lg:py-12 transition-colors duration-300">
         <div className="max-w-7xl mx-auto">
           {/* Header */}
-          <div className="mb-8 flex flex-col md:flex-row md:items-end justify-between gap-4">
+          <div className="mb-6 sm:mb-8 flex flex-col md:flex-row md:items-end justify-between gap-3 sm:gap-4">
             <div>
-              <h1 className="text-4xl font-bold text-gray-900 dark:text-white mb-2">
+              <h1 className="text-2xl sm:text-3xl lg:text-4xl font-bold text-gray-900 dark:text-white mb-1 sm:mb-2">
                 لوحة تحكم المسؤول
               </h1>
-              <p className="text-gray-600 dark:text-gray-300">
+              <p className="text-sm sm:text-base text-gray-600 dark:text-gray-300">
                 إدارة طلبات الانضمام والمستخدمين المقبولين
               </p>
             </div>
-            <button
-              onClick={() => setShowAssignRoleModal(true)}
-              className="flex items-center justify-center space-x-2 space-x-reverse px-6 py-3 bg-gradient-to-r from-blue-600 to-cyan-500 text-white rounded-xl hover:shadow-lg transition transform hover:scale-105 font-bold"
-            >
-              <UserPlus className="h-5 w-5" />
-              <span>تعيين دور جديد</span>
-            </button>
+            {/* Only show for super_admin */}
+            {currentAdmin?.role === 'super_admin' && (
+              <button
+                onClick={() => setShowAssignRoleModal(true)}
+                className="flex items-center justify-center gap-2 px-4 sm:px-6 py-2.5 sm:py-3 bg-gradient-to-r from-blue-600 to-cyan-500 text-white rounded-xl hover:shadow-lg transition transform hover:scale-105 font-bold text-sm sm:text-base"
+              >
+                <UserPlus className="h-4 w-4 sm:h-5 sm:w-5" />
+                <span className="hidden sm:inline">تعيين دور جديد</span>
+                <span className="sm:hidden">تعيين</span>
+              </button>
+            )}
           </div>
 
           {/* Main Tabs */}
-          <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-xl p-2 mb-8">
-            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-7 gap-2">
+          {/* Mobile: Dropdown Select */}
+          <div className="sm:hidden mb-4 space-y-3">
+            {/* Styled Dropdown */}
+            <div className="relative">
+              <div className="absolute inset-y-0 right-0 flex items-center pr-4 pointer-events-none">
+                <svg className="h-5 w-5 text-blue-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+                </svg>
+              </div>
+              <select
+                value={mainTab}
+                onChange={(e) => {
+                  const value = e.target.value;
+                  // Handle navigation links
+                  if (value === 'cases_page') {
+                    navigate('/admin/cases');
+                    return;
+                  }
+                  setMainTab(value);
+                  if (['users', 'lawyers', 'admins', 'super_admins'].includes(value)) {
+                    setUserStatusTab('pending');
+                  }
+                }}
+                className="w-full pl-4 pr-12 py-4 text-base font-bold bg-gradient-to-r from-blue-50 to-cyan-50 dark:from-gray-800 dark:to-gray-700 border-2 border-blue-200 dark:border-blue-800 rounded-2xl shadow-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 appearance-none cursor-pointer text-gray-800 dark:text-white"
+              >
+                <option value="users">👥 المستخدمين</option>
+                <option value="lawyers">💼 المحاميين</option>
+                <option value="admins">🛡️ المسؤولين</option>
+                {currentAdmin?.role === 'super_admin' && <option value="super_admins">👑 Super Admin</option>}
+                <option value="deletion_requests">🗑️ طلبات الحذف</option>
+                <option value="support_tickets">💬 الدعم الفني</option>
+                <option value="court_clerks">⚖️ قلم المحكمة</option>
+                <option value="courts">🏛️ المحاكم</option>
+                <option value="cases_page">📋 القضايا</option>
+              </select>
+            </div>
+            {/* Quick Links for mobile */}
+            <div className="flex gap-2 overflow-x-auto pb-1 -mx-1 px-1">
+              <Link to="/admin/system-ai" className="flex items-center gap-1.5 px-4 py-2.5 bg-gradient-to-r from-purple-500 to-pink-600 text-white rounded-xl text-xs font-semibold whitespace-nowrap shadow-md">
+                <BarChart3 className="h-4 w-4" />
+                SystemAI
+              </Link>
+              <Link to="/admin/appointments" className="flex items-center gap-1.5 px-4 py-2.5 bg-gradient-to-r from-green-500 to-teal-600 text-white rounded-xl text-xs font-semibold whitespace-nowrap shadow-md">
+                <Calendar className="h-4 w-4" />
+                المواعيد
+              </Link>
+              <Link to="/admin/payments" className="flex items-center gap-1.5 px-4 py-2.5 bg-gradient-to-r from-emerald-500 to-green-600 text-white rounded-xl text-xs font-semibold whitespace-nowrap shadow-md">
+                <CreditCard className="h-4 w-4" />
+                المدفوعات
+              </Link>
+              <Link to="/admin/analytics" className="flex items-center gap-1.5 px-4 py-2.5 bg-gradient-to-r from-blue-500 to-blue-600 text-white rounded-xl text-xs font-semibold whitespace-nowrap shadow-md">
+                <BarChart3 className="h-4 w-4" />
+                الإحصائيات
+              </Link>
+            </div>
+          </div>
+
+          {/* Desktop/Tablet: Grid Buttons */}
+          <div className="hidden sm:block bg-white dark:bg-gray-800 rounded-2xl shadow-xl p-2 mb-8">
+            <div className="grid grid-cols-3 lg:grid-cols-4 xl:grid-cols-7 gap-2">
               <button
                 onClick={() => { setMainTab('users'); setUserStatusTab('pending'); }}
-                className={`flex items-center justify-center space-x-2 space-x-reverse py-3 rounded-xl font-semibold transition ${mainTab === 'users'
+                className={`flex items-center justify-center gap-2 px-4 py-3 rounded-xl text-sm font-semibold transition ${mainTab === 'users'
                   ? 'bg-gradient-to-r from-blue-600 to-cyan-500 text-white shadow-lg'
                   : 'text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700'
                   }`}
@@ -650,7 +1149,7 @@ const AdminDashboard = () => {
               </button>
               <button
                 onClick={() => { setMainTab('lawyers'); setUserStatusTab('pending'); }}
-                className={`flex items-center justify-center space-x-2 space-x-reverse py-3 rounded-xl font-semibold transition ${mainTab === 'lawyers'
+                className={`flex items-center justify-center gap-2 px-4 py-3 rounded-xl text-sm font-semibold transition ${mainTab === 'lawyers'
                   ? 'bg-gradient-to-r from-blue-600 to-cyan-500 text-white shadow-lg'
                   : 'text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700'
                   }`}
@@ -660,7 +1159,7 @@ const AdminDashboard = () => {
               </button>
               <button
                 onClick={() => { setMainTab('admins'); setUserStatusTab('pending'); }}
-                className={`flex items-center justify-center space-x-2 space-x-reverse py-3 rounded-xl font-semibold transition ${mainTab === 'admins'
+                className={`flex items-center justify-center gap-2 px-4 py-3 rounded-xl text-sm font-semibold transition ${mainTab === 'admins'
                   ? 'bg-gradient-to-r from-blue-600 to-cyan-500 text-white shadow-lg'
                   : 'text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700'
                   }`}
@@ -671,7 +1170,7 @@ const AdminDashboard = () => {
               {currentAdmin?.role === 'super_admin' && (
                 <button
                   onClick={() => { setMainTab('super_admins'); setUserStatusTab('pending'); }}
-                  className={`flex items-center justify-center space-x-2 space-x-reverse py-3 rounded-xl font-semibold transition ${mainTab === 'super_admins'
+                  className={`flex items-center justify-center gap-2 py-3 rounded-xl font-semibold transition ${mainTab === 'super_admins'
                     ? 'bg-gradient-to-r from-blue-600 to-cyan-500 text-white shadow-lg'
                     : 'text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700'
                     }`}
@@ -682,7 +1181,7 @@ const AdminDashboard = () => {
               )}
               <button
                 onClick={() => setMainTab('deletion_requests')}
-                className={`flex items-center justify-center space-x-2 space-x-reverse py-3 rounded-xl font-semibold transition ${mainTab === 'deletion_requests'
+                className={`flex items-center justify-center gap-2 py-3 rounded-xl font-semibold transition ${mainTab === 'deletion_requests'
                   ? 'bg-gradient-to-r from-red-600 to-pink-500 text-white shadow-lg'
                   : 'text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700'
                   }`}
@@ -692,7 +1191,7 @@ const AdminDashboard = () => {
               </button>
               <button
                 onClick={() => setMainTab('support_tickets')}
-                className={`flex items-center justify-center space-x-2 space-x-reverse py-3 rounded-xl font-semibold transition ${mainTab === 'support_tickets'
+                className={`flex items-center justify-center gap-2 py-3 rounded-xl font-semibold transition ${mainTab === 'support_tickets'
                   ? 'bg-gradient-to-r from-green-600 to-teal-500 text-white shadow-lg'
                   : 'text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700'
                   }`}
@@ -700,37 +1199,57 @@ const AdminDashboard = () => {
                 <MessageSquare className="h-5 w-5" />
                 <span>الدعم الفني</span>
               </button>
+              <button
+                onClick={() => setMainTab('court_clerks')}
+                className={`flex items-center justify-center gap-2 py-3 rounded-xl font-semibold transition ${mainTab === 'court_clerks'
+                  ? 'bg-gradient-to-r from-amber-600 to-yellow-500 text-white shadow-lg'
+                  : 'text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700'
+                  }`}
+              >
+                <Scale className="h-5 w-5" />
+                <span>قلم المحكمة</span>
+              </button>
+              <button
+                onClick={() => setMainTab('courts')}
+                className={`flex items-center justify-center gap-2 py-3 rounded-xl font-semibold transition ${mainTab === 'courts'
+                  ? 'bg-gradient-to-r from-indigo-600 to-violet-500 text-white shadow-lg'
+                  : 'text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700'
+                  }`}
+              >
+                <Building2 className="h-5 w-5" />
+                <span>المحاكم</span>
+              </button>
               <Link
                 to="/admin/analytics"
-                className="flex items-center justify-center space-x-2 space-x-reverse py-3 rounded-xl font-semibold transition text-gray-600 dark:text-gray-300 hover:bg-gradient-to-r hover:from-blue-600 hover:to-cyan-500 hover:text-white hover:shadow-lg"
+                className="flex items-center justify-center gap-2 py-3 rounded-xl font-semibold transition text-gray-600 dark:text-gray-300 hover:bg-gradient-to-r hover:from-blue-600 hover:to-cyan-500 hover:text-white hover:shadow-lg"
               >
                 <BarChart3 className="h-5 w-5" />
                 <span>الإحصائيات</span>
               </Link>
               <Link
                 to="/admin/cases"
-                className="flex items-center justify-center space-x-2 space-x-reverse py-3 rounded-xl font-semibold transition text-gray-600 dark:text-gray-300 hover:bg-gradient-to-r hover:from-indigo-600 hover:to-purple-500 hover:text-white hover:shadow-lg"
+                className="flex items-center justify-center gap-2 py-3 rounded-xl font-semibold transition text-gray-600 dark:text-gray-300 hover:bg-gradient-to-r hover:from-indigo-600 hover:to-purple-500 hover:text-white hover:shadow-lg"
               >
                 <FileText className="h-5 w-5" />
                 <span>إدارة القضايا</span>
               </Link>
               <Link
                 to="/admin/appointments"
-                className="flex items-center justify-center space-x-2 space-x-reverse py-3 rounded-xl font-semibold transition text-gray-600 dark:text-gray-300 hover:bg-gradient-to-r hover:from-green-600 hover:to-teal-500 hover:text-white hover:shadow-lg"
+                className="flex items-center justify-center gap-2 py-3 rounded-xl font-semibold transition text-gray-600 dark:text-gray-300 hover:bg-gradient-to-r hover:from-green-600 hover:to-teal-500 hover:text-white hover:shadow-lg"
               >
                 <Calendar className="h-5 w-5" />
                 <span>المواعيد</span>
               </Link>
               <Link
                 to="/admin/payments"
-                className="flex items-center justify-center space-x-2 space-x-reverse py-3 rounded-xl font-semibold transition text-gray-600 dark:text-gray-300 hover:bg-gradient-to-r hover:from-emerald-600 hover:to-green-500 hover:text-white hover:shadow-lg"
+                className="flex items-center justify-center gap-2 py-3 rounded-xl font-semibold transition text-gray-600 dark:text-gray-300 hover:bg-gradient-to-r hover:from-emerald-600 hover:to-green-500 hover:text-white hover:shadow-lg"
               >
                 <CreditCard className="h-5 w-5" />
                 <span>المدفوعات</span>
               </Link>
               <Link
                 to="/admin/system-ai"
-                className="flex items-center justify-center space-x-2 space-x-reverse py-3 rounded-xl font-semibold transition text-gray-600 dark:text-gray-300 hover:bg-gradient-to-r hover:from-purple-600 hover:to-pink-500 hover:text-white hover:shadow-lg"
+                className="flex items-center justify-center gap-2 py-3 rounded-xl font-semibold transition text-gray-600 dark:text-gray-300 hover:bg-gradient-to-r hover:from-purple-600 hover:to-pink-500 hover:text-white hover:shadow-lg"
               >
                 <BarChart3 className="h-5 w-5" />
                 <span>SystemAI</span>
@@ -740,51 +1259,73 @@ const AdminDashboard = () => {
 
 
           {/* Statistics */}
-          <div className="grid md:grid-cols-3 gap-6 mb-8">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-4 mb-4 sm:mb-8">
             {(mainTab === 'users' || mainTab === 'lawyers') && (
               <>
+                {/* Pending */}
                 <button
                   onClick={() => setUserStatusTab('pending')}
-                  className={`bg-white dark:bg-gray-800 rounded-xl shadow-lg p-6 transition-all hover:shadow-xl cursor-pointer ${userStatusTab === 'pending' ? 'ring-4 ring-yellow-500 ring-opacity-50' : ''
+                  className={`bg-white dark:bg-gray-800 rounded-xl sm:rounded-2xl shadow-md sm:shadow-lg p-3 sm:p-5 transition-all hover:shadow-xl cursor-pointer ${userStatusTab === 'pending' ? 'ring-2 sm:ring-4 ring-yellow-400 bg-yellow-50 dark:bg-yellow-900/20' : ''
                     }`}
                 >
-                  <div className="flex items-center space-x-3 space-x-reverse">
-                    <div className="p-3 bg-yellow-100 dark:bg-yellow-900/30 rounded-full">
-                      <Clock className="h-6 w-6 text-yellow-600 dark:text-yellow-400" />
+                  <div className="flex flex-col sm:flex-row items-center sm:items-start gap-2 sm:gap-3">
+                    <div className="p-2 sm:p-3 bg-yellow-100 dark:bg-yellow-900/30 rounded-full">
+                      <Clock className="h-5 w-5 sm:h-6 sm:w-6 text-yellow-600 dark:text-yellow-400" />
                     </div>
-                    <div>
-                      <p className="text-gray-500 dark:text-gray-400 text-sm">في الانتظار</p>
-                      <p className="text-2xl font-bold text-gray-900 dark:text-white">{statusCounts.pending}</p>
+                    <div className="text-center sm:text-right">
+                      <p className="text-gray-500 dark:text-gray-400 text-xs sm:text-sm">في الانتظار</p>
+                      <p className="text-xl sm:text-2xl font-bold text-gray-900 dark:text-white">{statusCounts.pending}</p>
                     </div>
                   </div>
                 </button>
+
+                {/* Approved */}
                 <button
                   onClick={() => setUserStatusTab('approved')}
-                  className={`bg-white dark:bg-gray-800 rounded-xl shadow-lg p-6 transition-all hover:shadow-xl cursor-pointer ${userStatusTab === 'approved' ? 'ring-4 ring-green-500 ring-opacity-50' : ''
+                  className={`bg-white dark:bg-gray-800 rounded-xl sm:rounded-2xl shadow-md sm:shadow-lg p-3 sm:p-5 transition-all hover:shadow-xl cursor-pointer ${userStatusTab === 'approved' ? 'ring-2 sm:ring-4 ring-green-400 bg-green-50 dark:bg-green-900/20' : ''
                     }`}
                 >
-                  <div className="flex items-center space-x-3 space-x-reverse">
-                    <div className="p-3 bg-green-100 dark:bg-green-900/30 rounded-full">
-                      <CheckCircle className="h-6 w-6 text-green-600 dark:text-green-400" />
+                  <div className="flex flex-col sm:flex-row items-center sm:items-start gap-2 sm:gap-3">
+                    <div className="p-2 sm:p-3 bg-green-100 dark:bg-green-900/30 rounded-full">
+                      <CheckCircle className="h-5 w-5 sm:h-6 sm:w-6 text-green-600 dark:text-green-400" />
                     </div>
-                    <div>
-                      <p className="text-gray-500 dark:text-gray-400 text-sm">مقبول</p>
-                      <p className="text-2xl font-bold text-gray-900 dark:text-white">{statusCounts.approved}</p>
+                    <div className="text-center sm:text-right">
+                      <p className="text-gray-500 dark:text-gray-400 text-xs sm:text-sm">مقبول</p>
+                      <p className="text-xl sm:text-2xl font-bold text-gray-900 dark:text-white">{statusCounts.approved}</p>
                     </div>
                   </div>
                 </button>
+
+                {/* Rejected */}
                 <button
                   onClick={() => setUserStatusTab('rejected')}
-                  className={`bg-white dark:bg-gray-800 rounded-xl shadow-lg p-6 transition-all hover:shadow-xl cursor-pointer ${userStatusTab === 'rejected' ? 'ring-4 ring-red-500 ring-opacity-50' : ''
+                  className={`bg-white dark:bg-gray-800 rounded-xl sm:rounded-2xl shadow-md sm:shadow-lg p-3 sm:p-5 transition-all hover:shadow-xl cursor-pointer ${userStatusTab === 'rejected' ? 'ring-2 sm:ring-4 ring-red-400 bg-red-50 dark:bg-red-900/20' : ''
                     }`}
                 >
-                  <div className="flex items-center space-x-3 space-x-reverse">
-                    <div className="p-3 bg-red-100 dark:bg-red-900/30 rounded-full">
-                      <XCircle className="h-6 w-6 text-red-600 dark:text-red-400" />
+                  <div className="flex flex-col sm:flex-row items-center sm:items-start gap-2 sm:gap-3">
+                    <div className="p-2 sm:p-3 bg-red-100 dark:bg-red-900/30 rounded-full">
+                      <XCircle className="h-5 w-5 sm:h-6 sm:w-6 text-red-600 dark:text-red-400" />
                     </div>
-                    <div>
-                      <p className="text-gray-500 dark:text-gray-400 text-sm">مرفوض</p>
-                      <p className="text-2xl font-bold text-gray-900 dark:text-white">{statusCounts.rejected}</p>
+                    <div className="text-center sm:text-right">
+                      <p className="text-gray-500 dark:text-gray-400 text-xs sm:text-sm">مرفوض</p>
+                      <p className="text-xl sm:text-2xl font-bold text-gray-900 dark:text-white">{statusCounts.rejected}</p>
+                    </div>
+                  </div>
+                </button>
+
+                {/* Banned */}
+                <button
+                  onClick={() => setUserStatusTab('banned')}
+                  className={`bg-white dark:bg-gray-800 rounded-xl sm:rounded-2xl shadow-md sm:shadow-lg p-3 sm:p-5 transition-all hover:shadow-xl cursor-pointer ${userStatusTab === 'banned' ? 'ring-2 sm:ring-4 ring-gray-400 bg-gray-100 dark:bg-gray-700' : ''
+                    }`}
+                >
+                  <div className="flex flex-col sm:flex-row items-center sm:items-start gap-2 sm:gap-3">
+                    <div className="p-2 sm:p-3 bg-gray-200 dark:bg-gray-700 rounded-full">
+                      <XCircle className="h-5 w-5 sm:h-6 sm:w-6 text-gray-700 dark:text-gray-300" />
+                    </div>
+                    <div className="text-center sm:text-right">
+                      <p className="text-gray-500 dark:text-gray-400 text-xs sm:text-sm">محظور</p>
+                      <p className="text-xl sm:text-2xl font-bold text-gray-900 dark:text-white">{statusCounts.banned}</p>
                     </div>
                   </div>
                 </button>
@@ -853,6 +1394,69 @@ const AdminDashboard = () => {
                   </div>
                 </div>
               </div>
+            )}
+
+            {mainTab === 'court_clerks' && (
+              <>
+                <div className="bg-white dark:bg-gray-800 rounded-xl shadow-lg p-6">
+                  <div className="flex items-center space-x-3 space-x-reverse">
+                    <div className="p-3 bg-amber-100 dark:bg-amber-900/30 rounded-full">
+                      <Scale className="h-6 w-6 text-amber-600 dark:text-amber-400" />
+                    </div>
+                    <div>
+                      <p className="text-gray-500 dark:text-gray-400 text-sm">موظفين قلم المحكمة</p>
+                      <p className="text-2xl font-bold text-gray-900 dark:text-white">
+                        {courtClerks.length}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+                <button
+                  onClick={() => setShowAddClerkModal(true)}
+                  className="bg-white dark:bg-gray-800 rounded-xl shadow-lg p-6 hover:shadow-xl transition flex items-center justify-center space-x-3 space-x-reverse border-2 border-dashed border-gray-300 dark:border-gray-600 hover:border-amber-500"
+                >
+                  <Plus className="h-6 w-6 text-amber-600" />
+                  <span className="font-semibold text-gray-700 dark:text-gray-300">إضافة موظف جديد</span>
+                </button>
+              </>
+            )}
+
+            {mainTab === 'courts' && (
+              <>
+                <div className="bg-white dark:bg-gray-800 rounded-xl shadow-lg p-6">
+                  <div className="flex items-center space-x-3 space-x-reverse">
+                    <div className="p-3 bg-indigo-100 dark:bg-indigo-900/30 rounded-full">
+                      <Building2 className="h-6 w-6 text-indigo-600 dark:text-indigo-400" />
+                    </div>
+                    <div>
+                      <p className="text-gray-500 dark:text-gray-400 text-sm">عدد المحاكم</p>
+                      <p className="text-2xl font-bold text-gray-900 dark:text-white">
+                        {courts.length}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+                <div className="bg-white dark:bg-gray-800 rounded-xl shadow-lg p-6">
+                  <div className="flex items-center space-x-3 space-x-reverse">
+                    <div className="p-3 bg-green-100 dark:bg-green-900/30 rounded-full">
+                      <CheckCircle className="h-6 w-6 text-green-600 dark:text-green-400" />
+                    </div>
+                    <div>
+                      <p className="text-gray-500 dark:text-gray-400 text-sm">محاكم نشطة</p>
+                      <p className="text-2xl font-bold text-gray-900 dark:text-white">
+                        {courts.filter(c => c.is_active).length}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+                <button
+                  onClick={() => setShowAddCourtModal(true)}
+                  className="bg-white dark:bg-gray-800 rounded-xl shadow-lg p-6 hover:shadow-xl transition flex items-center justify-center space-x-3 space-x-reverse border-2 border-dashed border-gray-300 dark:border-gray-600 hover:border-indigo-500"
+                >
+                  <Plus className="h-6 w-6 text-indigo-600" />
+                  <span className="font-semibold text-gray-700 dark:text-gray-300">إضافة محكمة جديدة</span>
+                </button>
+              </>
             )}
           </div>
 
@@ -991,26 +1595,176 @@ const AdminDashboard = () => {
                 ))}
               </div>
             )
+          ) : mainTab === 'court_clerks' ? (
+            // Court Clerks Content
+            loading ? (
+              <div className="text-center py-12">
+                <div className="inline-block animate-spin rounded-full h-12 w-12 border-b-2 border-amber-600"></div>
+                <p className="mt-4 text-gray-600 dark:text-gray-300">جاري التحميل...</p>
+              </div>
+            ) : courtClerks.length === 0 ? (
+              <div className="text-center py-12 bg-white dark:bg-gray-800 rounded-xl shadow-lg">
+                <Scale className="h-16 w-16 text-gray-400 mx-auto mb-4" />
+                <p className="text-xl text-gray-600 dark:text-gray-300">
+                  لا يوجد موظفين قلم محكمة
+                </p>
+                <p className="text-gray-500 dark:text-gray-400 mt-2">
+                  قم بإضافة موظف جديد للبدء
+                </p>
+              </div>
+            ) : (
+              <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
+                {courtClerks.map((clerk) => (
+                  <div key={clerk.clerk_id} className="bg-white dark:bg-gray-800 rounded-xl shadow-lg p-6 hover:shadow-xl transition">
+                    <div className="flex items-start justify-between mb-4">
+                      <div className="flex items-center space-x-3 space-x-reverse">
+                        <div className="p-3 bg-amber-100 dark:bg-amber-900/30 rounded-full">
+                          <Scale className="h-6 w-6 text-amber-600 dark:text-amber-400" />
+                        </div>
+                        <div>
+                          <h3 className="text-lg font-bold text-gray-900 dark:text-white">
+                            {clerk.users?.first_name} {clerk.users?.last_name}
+                          </h3>
+                          <span className="inline-block px-2 py-1 rounded-full text-xs font-semibold bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400">
+                            موظف قلم محكمة
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                    <div className="space-y-2 mb-4">
+                      <div className="flex items-center space-x-2 space-x-reverse text-gray-600 dark:text-gray-300">
+                        <Mail className="h-4 w-4" />
+                        <span className="text-sm">{clerk.users?.email}</span>
+                      </div>
+                      <div className="flex items-center space-x-2 space-x-reverse text-gray-600 dark:text-gray-300">
+                        <Phone className="h-4 w-4" />
+                        <span className="text-sm">{clerk.users?.phone}</span>
+                      </div>
+                      <div className="flex items-center space-x-2 space-x-reverse text-gray-600 dark:text-gray-300">
+                        <Building2 className="h-4 w-4" />
+                        <span className="text-sm font-semibold">{clerk.courts?.court_name || 'غير محدد'}</span>
+                      </div>
+                    </div>
+                    <div className="flex items-center justify-between">
+                      <span className={`px-2 py-1 rounded text-xs font-semibold ${clerk.is_active ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'}`}>
+                        {clerk.is_active ? 'نشط' : 'غير نشط'}
+                      </span>
+                      <button
+                        onClick={() => handleRemoveCourtClerk(clerk.clerk_id, clerk.user_id, clerk.users?.id_number)}
+                        className="px-3 py-1 bg-red-100 text-red-600 rounded hover:bg-red-200 transition text-sm font-semibold flex items-center space-x-1 space-x-reverse"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                        <span>إزالة</span>
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )
+          ) : mainTab === 'courts' ? (
+            // Courts Content
+            loading ? (
+              <div className="text-center py-12">
+                <div className="inline-block animate-spin rounded-full h-12 w-12 border-b-2 border-indigo-600"></div>
+                <p className="mt-4 text-gray-600 dark:text-gray-300">جاري التحميل...</p>
+              </div>
+            ) : courts.length === 0 ? (
+              <div className="text-center py-12 bg-white dark:bg-gray-800 rounded-xl shadow-lg">
+                <Building2 className="h-16 w-16 text-gray-400 mx-auto mb-4" />
+                <p className="text-xl text-gray-600 dark:text-gray-300">
+                  لا توجد محاكم مسجلة
+                </p>
+              </div>
+            ) : (
+              <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
+                {courts.map((court) => (
+                  <div key={court.court_id} className="bg-white dark:bg-gray-800 rounded-xl shadow-lg p-6 hover:shadow-xl transition">
+                    <div className="flex items-start justify-between mb-4">
+                      <div className="flex items-center space-x-3 space-x-reverse">
+                        <div className={`p-3 rounded-full ${court.is_active ? 'bg-indigo-100 dark:bg-indigo-900/30' : 'bg-gray-100 dark:bg-gray-700'}`}>
+                          <Building2 className={`h-6 w-6 ${court.is_active ? 'text-indigo-600 dark:text-indigo-400' : 'text-gray-400'}`} />
+                        </div>
+                        <div>
+                          <h3 className="text-lg font-bold text-gray-900 dark:text-white">{court.court_name}</h3>
+                          <span className={`inline-block px-2 py-1 rounded-full text-xs font-semibold ${court.is_active ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'}`}>
+                            {court.is_active ? 'نشطة' : 'غير نشطة'}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                    <div className="space-y-2 mb-4">
+                      <div className="flex items-center space-x-2 space-x-reverse text-gray-600 dark:text-gray-300">
+                        <Scale className="h-4 w-4" />
+                        <span className="text-sm">{court.court_type}</span>
+                      </div>
+                      <div className="flex items-center space-x-2 space-x-reverse text-gray-600 dark:text-gray-300">
+                        <MapPin className="h-4 w-4" />
+                        <span className="text-sm">{court.city}</span>
+                      </div>
+                    </div>
+                    <div className="flex items-center justify-between gap-2">
+                      <button
+                        onClick={() => handleToggleCourtStatus(court)}
+                        className={`px-3 py-1 rounded text-sm font-semibold transition ${court.is_active ? 'bg-gray-100 text-gray-600 hover:bg-gray-200' : 'bg-green-100 text-green-600 hover:bg-green-200'}`}
+                      >
+                        {court.is_active ? 'تعطيل' : 'تفعيل'}
+                      </button>
+                      <button
+                        onClick={() => {
+                          setSelectedCourt(court);
+                          setNewCourtData({ court_name: court.court_name, court_type: court.court_type, city: court.city, is_active: court.is_active });
+                          setShowEditCourtModal(true);
+                        }}
+                        className="px-3 py-1 bg-indigo-100 text-indigo-600 rounded hover:bg-indigo-200 transition text-sm font-semibold flex items-center space-x-1 space-x-reverse"
+                      >
+                        <Edit className="h-4 w-4" />
+                        <span>تعديل</span>
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )
           ) : (
-            // Default Content (Users, Lawyers, Admins)
+            // Default User/Lawyer/Admin Grid
             loading ? (
               <div className="text-center py-12">
                 <div className="inline-block animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600"></div>
                 <p className="mt-4 text-gray-600 dark:text-gray-300">جاري التحميل...</p>
               </div>
-            ) : displayData.length === 0 ? (
-              <div className="text-center py-12 bg-white dark:bg-gray-800 rounded-xl shadow-lg">
-                <AlertCircle className="h-16 w-16 text-gray-400 mx-auto mb-4" />
-                <p className="text-xl text-gray-600 dark:text-gray-300">
-                  لا توجد بيانات لعرضها
-                </p>
-              </div>
             ) : (
-              <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
-                {displayData.map((item) => (
-                  <UserCard key={item.user_id || item.lawyer_id || item.admin_id} user={item} />
-                ))}
-              </div>
+              <>
+                {/* Search Bar */}
+                {(mainTab === 'users' || mainTab === 'lawyers') && displayData.length > 0 && (
+                  <div className="mb-6">
+                    <div className="relative">
+                      <Search className="absolute right-4 top-1/2 transform -translate-y-1/2 h-5 w-5 text-gray-400" />
+                      <input
+                        type="text"
+                        value={searchQuery}
+                        onChange={(e) => setSearchQuery(e.target.value)}
+                        placeholder="ابحث بالاسم، البريد، الهاتف، رقم الهوية، أو المدينة..."
+                        className="w-full pr-12 pl-4 py-3 border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition"
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {filterUsers(displayData).length === 0 ? (
+                  <div className="text-center py-12 bg-white dark:bg-gray-800 rounded-xl shadow-lg">
+                    <AlertCircle className="h-16 w-16 text-gray-400 mx-auto mb-4" />
+                    <p className="text-xl text-gray-600 dark:text-gray-300">
+                      {searchQuery ? 'لا توجد نتائج للبحث' : 'لا توجد بيانات لعرضها'}
+                    </p>
+                  </div>
+                ) : (
+                  <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
+                    {filterUsers(displayData).map((item) => (
+                      <UserCard key={item.user_id || item.lawyer_id || item.admin_id} user={item} />
+                    ))}
+                  </div>
+                )}
+              </>
             )
           )}
         </div>
@@ -1316,6 +2070,302 @@ const AdminDashboard = () => {
                 className="w-full py-3 bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-200 rounded-xl hover:bg-gray-200 dark:hover:bg-gray-600 transition font-semibold"
               >
                 إغلاق
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Add Court Clerk Modal */}
+      {showAddClerkModal && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+          <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-2xl max-w-md w-full p-6">
+            <div className="flex items-center justify-between mb-6">
+              <h3 className="text-2xl font-bold text-gray-900 dark:text-white">
+                إضافة موظف قلم محكمة
+              </h3>
+              <button onClick={() => setShowAddClerkModal(false)} className="text-gray-500 hover:text-gray-700">
+                <X className="h-6 w-6" />
+              </button>
+            </div>
+
+            <div className="space-y-4">
+              <div>
+                <label className="block text-gray-700 dark:text-gray-300 font-semibold mb-2">
+                  رقم الهوية
+                </label>
+                <input
+                  type="text"
+                  value={newClerkData.idNumber}
+                  onChange={(e) => setNewClerkData({ ...newClerkData, idNumber: e.target.value })}
+                  className="w-full px-4 py-3 border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white rounded-xl focus:ring-2 focus:ring-amber-500 focus:border-transparent outline-none transition"
+                  placeholder="أدخل رقم هوية المستخدم"
+                />
+              </div>
+
+              <div>
+                <label className="block text-gray-700 dark:text-gray-300 font-semibold mb-2">
+                  المحكمة
+                </label>
+                <select
+                  value={newClerkData.courtId}
+                  onChange={(e) => setNewClerkData({ ...newClerkData, courtId: e.target.value })}
+                  className="w-full px-4 py-3 border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white rounded-xl focus:ring-2 focus:ring-amber-500 focus:border-transparent outline-none transition"
+                >
+                  <option value="">اختر المحكمة</option>
+                  {courts.filter(c => c.is_active).map((court) => (
+                    <option key={court.court_id} value={court.court_id}>
+                      {court.court_name} - {court.city}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <div className="flex space-x-3 space-x-reverse mt-6">
+              <button
+                onClick={handleAddCourtClerk}
+                disabled={processing}
+                className="flex-1 px-4 py-3 bg-gradient-to-r from-amber-600 to-yellow-500 text-white rounded-xl hover:shadow-lg transition font-semibold disabled:opacity-50"
+              >
+                {processing ? 'جاري الإضافة...' : 'إضافة'}
+              </button>
+              <button
+                onClick={() => setShowAddClerkModal(false)}
+                className="flex-1 px-4 py-3 bg-gray-300 dark:bg-gray-600 text-gray-700 dark:text-gray-200 rounded-xl hover:bg-gray-400 dark:hover:bg-gray-500 transition font-semibold"
+              >
+                إلغاء
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Add Court Modal */}
+      {showAddCourtModal && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+          <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-2xl max-w-md w-full p-6">
+            <div className="flex items-center justify-between mb-6">
+              <h3 className="text-2xl font-bold text-gray-900 dark:text-white">
+                إضافة محكمة جديدة
+              </h3>
+              <button onClick={() => setShowAddCourtModal(false)} className="text-gray-500 hover:text-gray-700">
+                <X className="h-6 w-6" />
+              </button>
+            </div>
+
+            <div className="space-y-4">
+              <div>
+                <label className="block text-gray-700 dark:text-gray-300 font-semibold mb-2">
+                  اسم المحكمة
+                </label>
+                <input
+                  type="text"
+                  value={newCourtData.court_name}
+                  onChange={(e) => setNewCourtData({ ...newCourtData, court_name: e.target.value })}
+                  className="w-full px-4 py-3 border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-transparent outline-none transition"
+                  placeholder="اسم المحكمة"
+                />
+              </div>
+
+              <div>
+                <label className="block text-gray-700 dark:text-gray-300 font-semibold mb-2">
+                  نوع المحكمة
+                </label>
+                <select
+                  value={newCourtData.court_type}
+                  onChange={(e) => setNewCourtData({ ...newCourtData, court_type: e.target.value })}
+                  className="w-full px-4 py-3 border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-transparent outline-none transition"
+                >
+                  <option value="">اختر نوع المحكمة</option>
+                  <option value="صلح">محكمة صلح</option>
+                  <option value="بداية">محكمة بداية</option>
+                  <option value="تجارية">محكمة تجارية</option>
+                  <option value="عمل">محكمة عمل</option>
+                  <option value="إدارية">محكمة إدارية</option>
+                  <option value="مستعجلة">محكمة مستعجلة</option>
+                  <option value="استئناف">محكمة استئناف</option>
+                  <option value="نقض">محكمة نقض (عليا)</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-gray-700 dark:text-gray-300 font-semibold mb-2">
+                  المدينة
+                </label>
+                <input
+                  type="text"
+                  value={newCourtData.city}
+                  onChange={(e) => setNewCourtData({ ...newCourtData, city: e.target.value })}
+                  className="w-full px-4 py-3 border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-transparent outline-none transition"
+                  placeholder="المدينة"
+                />
+              </div>
+            </div>
+
+            <div className="flex space-x-3 space-x-reverse mt-6">
+              <button
+                onClick={handleAddCourt}
+                disabled={processing}
+                className="flex-1 px-4 py-3 bg-gradient-to-r from-indigo-600 to-violet-500 text-white rounded-xl hover:shadow-lg transition font-semibold disabled:opacity-50"
+              >
+                {processing ? 'جاري الإضافة...' : 'إضافة'}
+              </button>
+              <button
+                onClick={() => setShowAddCourtModal(false)}
+                className="flex-1 px-4 py-3 bg-gray-300 dark:bg-gray-600 text-gray-700 dark:text-gray-200 rounded-xl hover:bg-gray-400 dark:hover:bg-gray-500 transition font-semibold"
+              >
+                إلغاء
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Edit Court Modal */}
+      {showEditCourtModal && selectedCourt && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+          <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-2xl max-w-md w-full p-6">
+            <div className="flex items-center justify-between mb-6">
+              <h3 className="text-2xl font-bold text-gray-900 dark:text-white">
+                تعديل المحكمة
+              </h3>
+              <button onClick={() => { setShowEditCourtModal(false); setSelectedCourt(null); }} className="text-gray-500 hover:text-gray-700">
+                <X className="h-6 w-6" />
+              </button>
+            </div>
+
+            <div className="space-y-4">
+              <div>
+                <label className="block text-gray-700 dark:text-gray-300 font-semibold mb-2">
+                  اسم المحكمة
+                </label>
+                <input
+                  type="text"
+                  value={newCourtData.court_name}
+                  onChange={(e) => setNewCourtData({ ...newCourtData, court_name: e.target.value })}
+                  className="w-full px-4 py-3 border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-transparent outline-none transition"
+                />
+              </div>
+
+              <div>
+                <label className="block text-gray-700 dark:text-gray-300 font-semibold mb-2">
+                  نوع المحكمة
+                </label>
+                <select
+                  value={newCourtData.court_type}
+                  onChange={(e) => setNewCourtData({ ...newCourtData, court_type: e.target.value })}
+                  className="w-full px-4 py-3 border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-transparent outline-none transition"
+                >
+                  <option value="صلح">محكمة صلح</option>
+                  <option value="بداية">محكمة بداية</option>
+                  <option value="تجارية">محكمة تجارية</option>
+                  <option value="عمل">محكمة عمل</option>
+                  <option value="إدارية">محكمة إدارية</option>
+                  <option value="مستعجلة">محكمة مستعجلة</option>
+                  <option value="استئناف">محكمة استئناف</option>
+                  <option value="نقض">محكمة نقض (عليا)</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-gray-700 dark:text-gray-300 font-semibold mb-2">
+                  المدينة
+                </label>
+                <input
+                  type="text"
+                  value={newCourtData.city}
+                  onChange={(e) => setNewCourtData({ ...newCourtData, city: e.target.value })}
+                  className="w-full px-4 py-3 border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-transparent outline-none transition"
+                />
+              </div>
+
+              <div className="flex items-center space-x-3 space-x-reverse">
+                <input
+                  type="checkbox"
+                  id="is_active"
+                  checked={newCourtData.is_active}
+                  onChange={(e) => setNewCourtData({ ...newCourtData, is_active: e.target.checked })}
+                  className="w-5 h-5 rounded text-indigo-600"
+                />
+                <label htmlFor="is_active" className="text-gray-700 dark:text-gray-300 font-semibold">
+                  المحكمة نشطة
+                </label>
+              </div>
+            </div>
+
+            <div className="flex space-x-3 space-x-reverse mt-6">
+              <button
+                onClick={handleUpdateCourt}
+                disabled={processing}
+                className="flex-1 px-4 py-3 bg-gradient-to-r from-indigo-600 to-violet-500 text-white rounded-xl hover:shadow-lg transition font-semibold disabled:opacity-50"
+              >
+                {processing ? 'جاري الحفظ...' : 'حفظ التغييرات'}
+              </button>
+              <button
+                onClick={() => { setShowEditCourtModal(false); setSelectedCourt(null); }}
+                className="flex-1 px-4 py-3 bg-gray-300 dark:bg-gray-600 text-gray-700 dark:text-gray-200 rounded-xl hover:bg-gray-400 dark:hover:bg-gray-500 transition font-semibold"
+              >
+                إلغاء
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Ban User Modal */}
+      {showBanModal && userToBan && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+          <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-2xl max-w-md w-full p-6">
+            <div className="flex items-center justify-between mb-6">
+              <h3 className="text-2xl font-bold text-gray-900 dark:text-white flex items-center gap-2">
+                <XCircle className="h-6 w-6 text-red-600" />
+                تأكيد الحظر
+              </h3>
+              <button onClick={() => { setShowBanModal(false); setUserToBan(null); setBanReason(''); }} className="text-gray-500 hover:text-gray-700">
+                <X className="h-6 w-6" />
+              </button>
+            </div>
+
+            <div className="bg-red-50 dark:bg-red-900/20 rounded-xl p-4 mb-4">
+              <p className="text-gray-700 dark:text-gray-300">
+                هل أنت متأكد من حظر المستخدم:
+              </p>
+              <p className="font-bold text-gray-900 dark:text-white text-lg mt-1">
+                {userToBan.first_name} {userToBan.last_name}
+              </p>
+              <p className="text-sm text-gray-500 dark:text-gray-400">
+                {userToBan.email}
+              </p>
+            </div>
+
+            <div>
+              <label className="block text-gray-700 dark:text-gray-300 font-semibold mb-2">
+                سبب الحظر (اختياري)
+              </label>
+              <textarea
+                value={banReason}
+                onChange={(e) => setBanReason(e.target.value)}
+                className="w-full px-4 py-3 border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white rounded-xl focus:ring-2 focus:ring-red-500 focus:border-transparent outline-none transition"
+                placeholder="اكتب سبب الحظر..."
+                rows="3"
+              />
+            </div>
+
+            <div className="flex space-x-3 space-x-reverse mt-6">
+              <button
+                onClick={handleBanUser}
+                disabled={processing}
+                className="flex-1 px-4 py-3 bg-red-600 text-white rounded-xl hover:bg-red-700 transition font-semibold disabled:opacity-50 flex items-center justify-center gap-2"
+              >
+                <XCircle className="h-5 w-5" />
+                {processing ? 'جاري الحظر...' : 'تأكيد الحظر'}
+              </button>
+              <button
+                onClick={() => { setShowBanModal(false); setUserToBan(null); setBanReason(''); }}
+                className="flex-1 px-4 py-3 bg-gray-300 dark:bg-gray-600 text-gray-700 dark:text-gray-200 rounded-xl hover:bg-gray-400 dark:hover:bg-gray-500 transition font-semibold"
+              >
+                إلغاء
               </button>
             </div>
           </div>

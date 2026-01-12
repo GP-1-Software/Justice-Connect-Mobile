@@ -6,10 +6,14 @@
 
 /* Typing indicator animation - MUST be before other styles */
 @keyframes typingDot {
-  0%, 60%, 100% {
+
+  0%,
+  60%,
+  100% {
     transform: translateY(0);
     opacity: 1;
   }
+
   30% {
     transform: translateY(-6px);
     opacity: 0.7;
@@ -22,10 +26,48 @@
     transform: translateX(-100%);
     opacity: 0;
   }
+
   to {
     transform: translateX(0);
     opacity: 1;
   }
+}
+
+/* Mobile Filter Drawer Slide Animation */
+@keyframes slideInFromRight {
+  from {
+    transform: translateX(100%);
+  }
+
+  to {
+    transform: translateX(0);
+  }
+}
+
+.animate-slide-in {
+  animation: slideInFromRight 0.3s ease-out forwards;
+}
+
+/* RTL version slides from left */
+html[dir='rtl'] .animate-slide-in {
+  animation: slideInFromLeft 0.3s ease-out forwards;
+}
+
+/* Mobile Filter Popup Animation */
+@keyframes popupIn {
+  from {
+    opacity: 0;
+    transform: scale(0.9) translateY(20px);
+  }
+
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+.animate-popup-in {
+  animation: popupIn 0.25s ease-out forwards;
 }
 
 /* Basic RTL helper: toggle by document.dir = 'rtl' */
@@ -49,9 +91,9 @@ body {
   box-sizing: border-box;
 }
 
-/* Custom Scrollbar */
+/* Custom Scrollbar - Thin */
 ::-webkit-scrollbar {
-  width: 12px;
+  width: 6px;
 }
 
 ::-webkit-scrollbar-track {
@@ -60,7 +102,7 @@ body {
 
 ::-webkit-scrollbar-thumb {
   background: linear-gradient(to bottom, #2563eb, #06b6d4);
-  border-radius: 6px;
+  border-radius: 999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
@@ -79,6 +121,97 @@ body {
 
 .dark ::-webkit-scrollbar-thumb:hover {
   background: linear-gradient(to bottom, #2563eb, #7c3aed);
+}
+
+.appeal-modal {
+  scrollbar-width: thin;
+  scrollbar-color: #94a3b8 transparent;
+}
+
+.appeal-modal::-webkit-scrollbar {
+  width: 6px;
+}
+
+.appeal-modal::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.appeal-modal::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.8);
+  border-radius: 999px;
+}
+
+.appeal-modal:hover::-webkit-scrollbar-thumb {
+  background: rgba(59, 130, 246, 0.8);
+}
+
+.dark .appeal-modal::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.6);
+}
+
+.dark .appeal-modal:hover::-webkit-scrollbar-thumb {
+  background: rgba(96, 165, 250, 0.8);
+}
+
+.stage-scrollbar {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(59, 130, 246, 0.6) transparent;
+}
+
+.stage-scrollbar::-webkit-scrollbar {
+  height: 6px;
+}
+
+.stage-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.stage-scrollbar::-webkit-scrollbar-thumb {
+  background: linear-gradient(90deg, #2563eb, #06b6d4);
+  border-radius: 999px;
+}
+
+.stage-scrollbar:hover::-webkit-scrollbar-thumb {
+  background: linear-gradient(90deg, #1d4ed8, #0ea5e9);
+}
+
+.dark .stage-scrollbar::-webkit-scrollbar-thumb {
+  background: linear-gradient(90deg, #60a5fa, #34d399);
+}
+
+.dark .stage-scrollbar:hover::-webkit-scrollbar-thumb {
+  background: linear-gradient(90deg, #3b82f6, #10b981);
+}
+
+/* Custom scrollbar for news section */
+.custom-scrollbar {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(59, 130, 246, 0.6) transparent;
+}
+
+.custom-scrollbar::-webkit-scrollbar {
+  width: 6px;
+}
+
+.custom-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.custom-scrollbar::-webkit-scrollbar-thumb {
+  background: linear-gradient(to bottom, #2563eb, #06b6d4);
+  border-radius: 999px;
+}
+
+.custom-scrollbar:hover::-webkit-scrollbar-thumb {
+  background: linear-gradient(to bottom, #1d4ed8, #0ea5e9);
+}
+
+.dark .custom-scrollbar::-webkit-scrollbar-thumb {
+  background: linear-gradient(to bottom, #60a5fa, #8b5cf6);
+}
+
+.dark .custom-scrollbar:hover::-webkit-scrollbar-thumb {
+  background: linear-gradient(to bottom, #3b82f6, #7c3aed);
 }
 
 @layer utilities {
@@ -103,9 +236,31 @@ body {
   }
 
   /* Thin Scrollbar Utilities */
+  .scrollbar-thin {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(59, 130, 246, 0.7) transparent;
+  }
+
   .scrollbar-thin::-webkit-scrollbar {
-    width: 8px;
-    height: 8px;
+    width: 4px;
+    height: 4px;
+  }
+
+  .scrollbar-thin::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  .scrollbar-thin::-webkit-scrollbar-thumb {
+    background: linear-gradient(to bottom, #3b82f6, #60a5fa);
+    border-radius: 999px;
+  }
+
+  .scrollbar-thin::-webkit-scrollbar-thumb:hover {
+    background: linear-gradient(to bottom, #2563eb, #3b82f6);
+  }
+
+  .dark .scrollbar-thin::-webkit-scrollbar-thumb {
+    background: linear-gradient(to bottom, #60a5fa, #93c5fd);
   }
 
   .scrollbar-thumb-gray-300::-webkit-scrollbar-thumb {

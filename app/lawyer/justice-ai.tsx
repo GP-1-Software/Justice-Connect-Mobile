@@ -11,6 +11,7 @@ import { Cairo_400Regular, Cairo_700Bold, useFonts } from '@expo-google-fonts/ca
 import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Clipboard from 'expo-clipboard';
+import * as DocumentPicker from 'expo-document-picker';
 import { useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import React, { useEffect, useRef, useState } from 'react';
@@ -57,6 +58,7 @@ export default function JusticeAIChat() {
   const [showPanel, setShowPanel] = useState(false);
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [panelLoading, setPanelLoading] = useState(false);
+  const [pendingFile, setPendingFile] = useState<any>(null);
 
   const scrollViewRef = useRef<ScrollView>(null);
 
@@ -302,17 +304,47 @@ export default function JusticeAIChat() {
     } catch {}
   };
 
-  const sendMessage = async () => {
-    if (!input.trim()) return;
+  const handleFileSelect = async () => {
+    try {
+      const result = await DocumentPicker.getDocumentAsync({
+        type: 'application/pdf',
+        copyToCacheDirectory: true,
+      });
 
-    const userMessage: Message = { role: 'user', content: input };
-    setMessages((prev) => [...prev, userMessage]);
+      if (result.canceled) return;
+
+      const file = result.assets[0];
+      if (file.size && file.size > 20 * 1024 * 1024) {
+        Alert.alert('خطأ', 'حجم الملف يجب أن يكون أقل من 20MB');
+        return;
+      }
+
+      setPendingFile(file);
+    } catch (error) {
+      console.error('Error picking document:', error);
+      Alert.alert('خطأ', 'فشل في اختيار الملف');
+    }
+  };
+
+  const removePendingFile = () => setPendingFile(null);
+
+  const sendMessage = async () => {
+    if ((!input.trim() && !pendingFile) || loading) return;
+
+    const question = input.trim() || 'لخص هذا المستند القانوني بالتفصيل';
+    const file = pendingFile;
+
     setInput('');
+    setPendingFile(null);
+
+    const userContent = file ? `📄 ${file.name}${input.trim() ? `\n\n${input.trim()}` : ''}` : input.trim();
+    const userMessage: Message = { role: 'user', content: userContent };
+    setMessages((prev) => [...prev, userMessage]);
 
     // Auto title if still default
     try {
       if (conversationId && conversations.find((c) => c.id === conversationId)?.title === 'محادثة جديدة') {
-        await updateConversationTitle(conversationId, userMessage.content.slice(0, 50));
+        await updateConversationTitle(conversationId, userContent.slice(0, 50));
         if (showPanel && userData?.lawyer_id) {
           try {
             setConversations(await listConversations(userData.lawyer_id, 'lawyer'));
@@ -333,24 +365,46 @@ export default function JusticeAIChat() {
     setLoading(true);
 
     try {
-      const res = await fetch(`${API_BASE_URL}/api/justice-chat`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ message: userMessage.content }),
-      });
+      let reply;
+      if (file) {
+        // Upload and analyze document
+        const formData = new FormData();
+        formData.append('file', {
+          uri: file.uri,
+          type: 'application/pdf',
+          name: file.name,
+        } as any);
+        formData.append('question', question);
 
-      const data = await res.json();
-      const reply = data.reply || '⚠️ لم أستطع توليد إجابة.';
+        const res = await fetch(`${API_BASE_URL}/api/document-analysis/analyze`, {
+          method: 'POST',
+          body: formData,
+        });
+
+        const data = await res.json();
+        if (data.error) throw new Error(data.error);
+        reply = data.answer || '⚠️ لم أستطع تحليل المستند.';
+      } else {
+        // Regular text chat
+        const res = await fetch(`${API_BASE_URL}/api/justice-chat`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ message: question }),
+        });
+
+        const data = await res.json();
+        reply = data.reply || '⚠️ لم أستطع توليد إجابة.';
+      }
 
       await streamReply(reply);
-    } catch (err) {
+    } catch (err: any) {
       setMessages((prev) => [
-        ...prev,
+        ...prev.slice(0, -1),
         {
           role: 'assistant',
-          content: '⚠️ حدث خطأ أثناء الاتصال بالذكاء القانوني.',
+          content: `⚠️ ${err.message || 'حدث خطأ أثناء الاتصال بالذكاء القانوني.'}`,
         },
       ]);
     } finally {
@@ -414,22 +468,58 @@ export default function JusticeAIChat() {
 
       {/* Input Area */}
       <View style={[styles.inputContainer, { backgroundColor: colors.card, borderTopColor: colors.border }]}>
-        <TextInput
-          value={input}
-          onChangeText={setInput}
-          placeholder="اكتب سؤالك القانوني…"
-          placeholderTextColor={colors.textSecondary}
-          style={[styles.input, { color: colors.text, backgroundColor: isDark ? '#374151' : '#f3f4f6', fontFamily: 'Cairo_400Regular' }]}
-          multiline
-          maxLength={1000}
-        />
-        <TouchableOpacity
-          onPress={sendMessage}
-          disabled={loading || !input.trim()}
-          style={[styles.sendButton, { opacity: loading || !input.trim() ? 0.5 : 1 }]}
-        >
-          <Text style={styles.sendButtonText}>إرسال</Text>
-        </TouchableOpacity>
+        {/* Pending File Indicator */}
+        {pendingFile && (
+          <View style={[styles.fileIndicator, { backgroundColor: isDark ? '#065f46' : '#d1fae5', borderColor: isDark ? '#10b981' : '#6ee7b7' }]}>
+            <Ionicons name="document-text" size={20} color={isDark ? '#6ee7b7' : '#059669'} />
+            <Text style={[styles.fileName, { color: isDark ? '#d1fae5' : '#065f46', fontFamily: 'Cairo_400Regular' }]} numberOfLines={1}>
+              {pendingFile.name}
+            </Text>
+            <TouchableOpacity onPress={removePendingFile} style={styles.removeFileButton}>
+              <Ionicons name="close-circle" size={20} color="#ef4444" />
+            </TouchableOpacity>
+          </View>
+        )}
+
+        <View style={styles.inputRow}>
+          {/* PDF Upload Button */}
+          <TouchableOpacity
+            onPress={handleFileSelect}
+            disabled={loading}
+            style={[
+              styles.attachButton,
+              {
+                backgroundColor: pendingFile
+                  ? isDark ? '#1e3a8a' : '#dbeafe'
+                  : isDark ? '#374151' : '#f3f4f6',
+                opacity: loading ? 0.5 : 1,
+              },
+            ]}
+          >
+            <Ionicons
+              name="attach"
+              size={20}
+              color={pendingFile ? '#2563eb' : colors.textSecondary}
+            />
+          </TouchableOpacity>
+
+          <TextInput
+            value={input}
+            onChangeText={setInput}
+            placeholder={pendingFile ? 'اكتب سؤالك عن الملف أو اضغط إرسال...' : 'اكتب سؤالك القانوني…'}
+            placeholderTextColor={colors.textSecondary}
+            style={[styles.input, { color: colors.text, backgroundColor: isDark ? '#374151' : '#f3f4f6', fontFamily: 'Cairo_400Regular' }]}
+            multiline
+            maxLength={1000}
+          />
+          <TouchableOpacity
+            onPress={sendMessage}
+            disabled={loading || (!input.trim() && !pendingFile)}
+            style={[styles.sendButton, { opacity: loading || (!input.trim() && !pendingFile) ? 0.5 : 1 }]}
+          >
+            <Text style={styles.sendButtonText}>إرسال</Text>
+          </TouchableOpacity>
+        </View>
       </View>
 
       {/* Conversations Panel */}
@@ -679,12 +769,34 @@ const styles = StyleSheet.create({
     opacity: 0.8,
   },
   inputContainer: {
-    flexDirection: 'row-reverse',
-    alignItems: 'center',
     paddingHorizontal: 16,
     paddingVertical: 12,
-    gap: 12,
     borderTopWidth: 1,
+  },
+  fileIndicator: {
+    flexDirection: 'row-reverse',
+    alignItems: 'center',
+    gap: 8,
+    padding: 10,
+    borderRadius: 12,
+    borderWidth: 1,
+    marginBottom: 8,
+  },
+  fileName: {
+    flex: 1,
+    fontSize: 13,
+  },
+  removeFileButton: {
+    padding: 4,
+  },
+  inputRow: {
+    flexDirection: 'row-reverse',
+    alignItems: 'center',
+    gap: 12,
+  },
+  attachButton: {
+    padding: 12,
+    borderRadius: 24,
   },
   input: {
     flex: 1,

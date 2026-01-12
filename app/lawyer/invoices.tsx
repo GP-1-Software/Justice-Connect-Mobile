@@ -1,13 +1,13 @@
 import { useTheme } from '@/contexts/ThemeContext';
 import { supabase } from '@/lib/supabase';
 import {
-    cancelInvoice,
-    deleteInvoice,
-    formatCurrency,
-    getInvoiceStats,
-    getLawyerInvoices,
-    Invoice,
-    InvoiceStats,
+  cancelInvoice,
+  deleteInvoice,
+  formatCurrency,
+  getInvoiceStats,
+  getLawyerInvoices,
+  Invoice,
+  InvoiceStats,
 } from '@/services/invoiceService';
 import { Cairo_400Regular, Cairo_700Bold, useFonts } from '@expo-google-fonts/cairo';
 import { Ionicons } from '@expo/vector-icons';
@@ -16,16 +16,16 @@ import { useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-    ActivityIndicator,
-    Alert,
-    Modal,
-    RefreshControl,
-    ScrollView,
-    StyleSheet,
-    Text,
-    TextInput,
-    TouchableOpacity,
-    View,
+  ActivityIndicator,
+  Alert,
+  Modal,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
 } from 'react-native';
 
 export default function LawyerInvoices() {
@@ -55,6 +55,8 @@ export default function LawyerInvoices() {
   const [messageText, setMessageText] = useState('');
   const [selectedInvoice, setSelectedInvoice] = useState<Invoice | null>(null);
   const [showDetailsModal, setShowDetailsModal] = useState(false);
+  const [showCancelModal, setShowCancelModal] = useState(false);
+  const [cancelReason, setCancelReason] = useState('');
 
   const [fontsLoaded] = useFonts({
     Cairo_400Regular,
@@ -202,31 +204,28 @@ export default function LawyerInvoices() {
   };
 
   const handleCancel = async (invoice: Invoice) => {
-    Alert.prompt(
-      'إلغاء الفاتورة',
-      'يرجى إدخال سبب الإلغاء:',
-      [
-        { text: 'إلغاء', style: 'cancel' },
-        {
-          text: 'تأكيد',
-          onPress: async (reason) => {
-            if (!reason) {
-              showError('يرجى إدخال سبب الإلغاء');
-              return;
-            }
-            const { error } = await cancelInvoice(invoice.invoice_id, reason);
-            if (!error) {
-              showSuccess('تم إلغاء الفاتورة بنجاح ✅');
-              loadInvoices(userData.lawyer_id);
-              loadStats(userData.lawyer_id);
-            } else {
-              showError('حدث خطأ أثناء إلغاء الفاتورة');
-            }
-          },
-        },
-      ],
-      'plain-text'
-    );
+    setSelectedInvoice(invoice);
+    setCancelReason('');
+    setShowCancelModal(true);
+  };
+
+  const confirmCancel = async () => {
+    if (!cancelReason.trim()) {
+      showError('يرجى إدخال سبب الإلغاء');
+      return;
+    }
+    if (!selectedInvoice) return;
+
+    const { error } = await cancelInvoice(selectedInvoice.invoice_id, cancelReason);
+    if (!error) {
+      showSuccess('تم إلغاء الفاتورة بنجاح ✅');
+      setShowCancelModal(false);
+      setCancelReason('');
+      loadInvoices(userData.lawyer_id);
+      loadStats(userData.lawyer_id);
+    } else {
+      showError('حدث خطأ أثناء إلغاء الفاتورة');
+    }
   };
 
   const getStatusColor = (status: string) => {
@@ -689,6 +688,51 @@ export default function LawyerInvoices() {
           </View>
         </View>
       )}
+
+      {/* Cancel Invoice Modal */}
+      <Modal visible={showCancelModal} animationType="fade" transparent onRequestClose={() => setShowCancelModal(false)}>
+        <View style={styles.modalOverlay}>
+          <View style={[styles.cancelModalContent, { backgroundColor: colors.card }]}>
+            <Text style={[styles.modalTitle, { color: colors.text }]}>إلغاء الفاتورة</Text>
+            <Text style={[styles.cancelDescription, { color: colors.textSecondary }]}>
+              يرجى إدخال سبب إلغاء الفاتورة رقم {selectedInvoice?.invoice_number}
+            </Text>
+            
+            <TextInput
+              style={[styles.cancelInput, { 
+                color: colors.text, 
+                borderColor: colors.border,
+                backgroundColor: isDark ? '#374151' : '#f9fafb'
+              }]}
+              placeholder="أدخل سبب الإلغاء..."
+              placeholderTextColor={colors.textSecondary}
+              value={cancelReason}
+              onChangeText={setCancelReason}
+              multiline
+              numberOfLines={4}
+              textAlign="right"
+            />
+
+            <View style={styles.cancelModalActions}>
+              <TouchableOpacity
+                style={[styles.cancelModalButton, { backgroundColor: '#ef4444' }]}
+                onPress={confirmCancel}
+              >
+                <Text style={styles.cancelModalButtonText}>تأكيد الإلغاء</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.cancelModalButton, { backgroundColor: colors.border }]}
+                onPress={() => {
+                  setShowCancelModal(false);
+                  setCancelReason('');
+                }}
+              >
+                <Text style={[styles.cancelModalButtonText, { color: colors.text }]}>رجوع</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -1106,5 +1150,47 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontFamily: 'Cairo_700Bold',
     textAlign: 'right',
+  },
+  cancelModalContent: {
+    marginHorizontal: 20,
+    borderRadius: 16,
+    padding: 24,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
+    elevation: 8,
+  },
+  cancelDescription: {
+    fontSize: 14,
+    marginTop: 8,
+    marginBottom: 16,
+    textAlign: 'right',
+    fontFamily: 'Cairo_400Regular',
+  },
+  cancelInput: {
+    borderWidth: 1,
+    borderRadius: 12,
+    padding: 12,
+    fontSize: 14,
+    fontFamily: 'Cairo_400Regular',
+    minHeight: 100,
+    textAlignVertical: 'top',
+    marginBottom: 16,
+  },
+  cancelModalActions: {
+    flexDirection: 'row-reverse',
+    gap: 12,
+  },
+  cancelModalButton: {
+    flex: 1,
+    paddingVertical: 12,
+    borderRadius: 8,
+    alignItems: 'center',
+  },
+  cancelModalButtonText: {
+    color: '#fff',
+    fontSize: 14,
+    fontFamily: 'Cairo_700Bold',
   },
 });

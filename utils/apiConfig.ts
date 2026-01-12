@@ -1,0 +1,24 @@
+import Constants from 'expo-constants';
+
+/**
+ * Get the API base URL dynamically
+ * This automatically detects the computer's IP address when running in development
+ */
+export function getApiBaseUrl(): string {
+  // If EXPO_PUBLIC_API_URL is set in .env, use it
+  if (process.env.EXPO_PUBLIC_API_URL) {
+    return process.env.EXPO_PUBLIC_API_URL;
+  }
+
+  // In development, use Expo's debuggerHost to auto-detect IP
+  const debuggerHost = Constants.expoConfig?.hostUri?.split(':')[0];
+  
+  if (debuggerHost) {
+    return `http://${debuggerHost}:5000`;
+  }
+
+  // Fallback to localhost (for web)
+  return 'http://localhost:5000';
+}
+
+export const API_BASE_URL = getApiBaseUrl();

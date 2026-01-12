@@ -181,11 +181,11 @@ export default function LawyerDashboard() {
   const handleRoleSwitch = (role: string) => {
     setRoleDropdownVisible(false);
     if (role === 'admin') {
-      alert('هذه الصفحة غير موجودة');
+      router.push('/admin/dashboard');
     } else if (role === 'client') {
       router.push('/client/dashboard');
     } else if (role === 'court_clerk') {
-      alert('صفحة موظف قلم المحكمة غير متاحة في التطبيق');
+      router.push('/court-clerk/dashboard');
     }
   };
 

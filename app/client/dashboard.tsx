@@ -9,16 +9,16 @@ import { useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import React, { useEffect, useState } from 'react';
 import {
-  Animated,
-  Dimensions,
-  Modal,
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  View,
+    Animated,
+    Dimensions,
+    Modal,
+    Platform,
+    Pressable,
+    ScrollView,
+    StyleSheet,
+    Text,
+    TouchableOpacity,
+    View,
 } from 'react-native';
 
 const { width } = Dimensions.get('window');
@@ -34,6 +34,7 @@ export default function ClientDashboard() {
     activeCases: 0,
     upcomingAppointments: 0,
     unreadMessages: 0,
+    unreadNotifications: 0,
   });
 
   const [fontsLoaded] = useFonts({
@@ -43,21 +44,28 @@ export default function ClientDashboard() {
   });
 
   const loadStats = async () => {
-    if (!userData?.user_id) return;
+    if (!userData?.user_id && !userData?.id) {
+      console.log('❌ [Stats] No user_id or id found in userData:', userData);
+      return;
+    }
+    
+    // استخدام id إذا user_id غير موجود
+    const userId = userData?.user_id || userData?.id;
+    console.log('🔍 [Stats] Loading stats for user_id:', userId);
     
     try {
       // Fetch active cases
       const { count: activeCases } = await supabase
         .from('cases')
         .select('*', { count: 'exact', head: true })
-        .eq('client_id', userData.user_id)
+        .eq('client_id', userId)
         .eq('status', 'active');
 
       // Fetch upcoming appointments
       const { count: upcomingAppointments } = await supabase
         .from('appointments')
         .select('*', { count: 'exact', head: true })
-        .eq('client_id', userData.user_id)
+        .eq('client_id', userId)
         .gte('appointment_date', new Date().toISOString().split('T')[0])
         .in('status', ['pending', 'confirmed']);
 
@@ -65,13 +73,32 @@ export default function ClientDashboard() {
       const { count: unreadMessages } = await supabase
         .from('messages')
         .select('*', { count: 'exact', head: true })
-        .eq('receiver_id', userData.user_id)
+        .eq('receiver_id', userId)
         .eq('is_read', false);
+
+      // Fetch unread notifications
+      const { count: unreadNotifications, error: notifError } = await supabase
+        .from('notifications')
+        .select('*', { count: 'exact', head: true })
+        .eq('user_id', userId)
+        .eq('is_read', false);
+      
+      if (notifError) {
+        console.error('❌ [Stats] Error fetching notifications:', notifError);
+      }
 
       setStats({
         activeCases: activeCases || 0,
         upcomingAppointments: upcomingAppointments || 0,
         unreadMessages: unreadMessages || 0,
+        unreadNotifications: unreadNotifications || 0,
+      });
+      
+      console.log('📊 [Client Dashboard] Stats loaded:', {
+        activeCases: activeCases || 0,
+        upcomingAppointments: upcomingAppointments || 0,
+        unreadMessages: unreadMessages || 0,
+        unreadNotifications: unreadNotifications || 0,
       });
     } catch (error) {
       console.error('Error loading stats:', error);
@@ -79,6 +106,7 @@ export default function ClientDashboard() {
         activeCases: 0,
         upcomingAppointments: 0,
         unreadMessages: 0,
+        unreadNotifications: 0,
       });
     }
   };
@@ -116,8 +144,10 @@ export default function ClientDashboard() {
         }
         
         setUserData(user);
+        console.log('✅ [Client Dashboard] User data loaded successfully');
       } else {
         // No user data, redirect to login
+        console.log('❌ [Client Dashboard] No user data found, redirecting to login');
         router.replace('/login');
       }
     } catch (error) {
@@ -146,12 +176,11 @@ export default function ClientDashboard() {
   const handleRoleSwitch = (role: string) => {
     setRoleDropdownVisible(false);
     if (role === 'admin') {
-      // Show "Page not found"
-      alert('هذه الصفحة غير موجودة');
+      router.push('/admin/dashboard');
     } else if (role === 'lawyer') {
       router.push('/lawyer/dashboard');
     } else if (role === 'court_clerk') {
-      alert('صفحة موظف قلم المحكمة غير متاحة في التطبيق');
+      router.push('/court-clerk/dashboard');
     }
   };
 
@@ -172,6 +201,13 @@ export default function ClientDashboard() {
   useEffect(() => {
     if (userData) {
       loadStats();
+      
+      // تحديث الإحصائيات كل 30 ثانية
+      const interval = setInterval(() => {
+        loadStats();
+      }, 30000);
+      
+      return () => clearInterval(interval);
     }
   }, [userData]);
 
@@ -237,7 +273,9 @@ export default function ClientDashboard() {
     { icon: 'receipt', title: 'رسوم المحكمة', route: '/client/court-fees' },
     { icon: 'search', title: 'البحث عن محامين / حجز مواعيد', route: '/client/search-lawyers' },
     { icon: 'chatbubbles', title: 'الرسائل', route: '/client/messages' },
+    { icon: 'notifications', title: 'الإشعارات', route: '/client/notifications' },
     { icon: 'hardware-chip', title: 'المساعد الذكي', route: '/client/justice-ai' },
+    { icon: 'book', title: 'التشريعات', route: '/client/legislation' },
     { icon: 'help-circle', title: 'الدعم الفني', route: '/client/support' },
     { icon: 'settings', title: 'الإعدادات', route: '/client/settings' },
     { icon: 'log-out', title: 'تسجيل الخروج', route: 'logout', highlight: true },
@@ -303,10 +341,18 @@ export default function ClientDashboard() {
 
         <View style={styles.headerRight}>
           <TouchableOpacity
-            style={[styles.iconButton, { backgroundColor: isDark ? '#374151' : '#f3f4f6' }]}
-            onPress={() => alert('الإشعارات قيد التطوير')}
+            style={[styles.iconButton, { backgroundColor: isDark ? '#374151' : '#f3f4f6', position: 'relative' }]}
+            onPress={() => router.push('/client/notifications')}
           >
             <Ionicons name="notifications" size={20} color={colors.text} />
+            {/* عدد الإشعارات غير المقروءة */}
+            {stats.unreadNotifications > 0 && (
+              <View style={styles.notificationBadge}>
+                <Text style={styles.notificationBadgeText}>
+                  {stats.unreadNotifications}
+                </Text>
+              </View>
+            )}
           </TouchableOpacity>
           <TouchableOpacity
             style={[styles.iconButton, { backgroundColor: isDark ? '#374151' : '#f3f4f6' }]}

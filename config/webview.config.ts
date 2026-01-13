@@ -19,7 +19,7 @@ export const CLIENT_ROUTES = {
   CASES: '/client/cases',
   APPOINTMENTS: '/client/appointments',
   MESSAGES: '/client/messages',
-  PROFILE: '/client/profile',
+  PROFILE: '/client/profile-settings',
   SETTINGS: '/client/settings',
   SEARCH_LAWYERS: '/client/search-lawyers',
   SUPPORT: '/client/support',

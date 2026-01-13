@@ -282,7 +282,7 @@ export default function WebViewScreen({
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    paddingTop: 0, // إزالة padding للـ fullscreen
+    paddingTop: 30, // إضافة padding لتفادي مشكلة راس الصفحة المخفي
   },
   header: {
     flexDirection: 'row',
@@ -311,7 +311,7 @@ const styles = StyleSheet.create({
   },
   floatingBackButton: {
     position: 'absolute',
-    top: 50,
+    top: 40, // رفع الزر لفوق من 50 إلى 40
     left: 16,
     width: 48,
     height: 48,

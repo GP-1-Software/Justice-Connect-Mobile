@@ -329,7 +329,7 @@ export default function Appointments() {
   }
 
   return (
-    <View style={[styles.container, { backgroundColor: colors.background }]}>
+    <View style={[styles.container, { backgroundColor: colors.background, paddingTop: 20 }]}>
       <StatusBar style={isDark ? 'light' : 'dark'} />
 
       {/* Header */}

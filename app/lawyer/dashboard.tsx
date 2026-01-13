@@ -10,17 +10,17 @@ import { useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  Animated,
-  Dimensions,
-  Modal,
-  PanResponder,
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  View,
+    Animated,
+    Dimensions,
+    Modal,
+    PanResponder,
+    Platform,
+    Pressable,
+    ScrollView,
+    StyleSheet,
+    Text,
+    TouchableOpacity,
+    View,
 } from 'react-native';
 
 const { width } = Dimensions.get('window');
@@ -243,14 +243,14 @@ export default function LawyerDashboard() {
       icon: 'person-add',
       title: 'إضافة استشارات',
       gradient: ['#a855f7', '#ec4899'],
-      route: '/lawyer/consultations',
+      route: '/lawyer/profile?tab=services',
     },
     // الصف الثاني
     {
       icon: 'briefcase',
       title: 'إدارة الاستشارات',
       gradient: ['#3b82f6', '#06b6d4'],
-      route: '/lawyer/consultations',
+      route: '/lawyer/cases',
     },
     {
       icon: 'book',

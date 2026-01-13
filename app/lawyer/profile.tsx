@@ -6,7 +6,7 @@ import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import React, { useEffect, useState } from 'react';
 import {
@@ -26,13 +26,14 @@ import { WorkingHours } from '../../components/WorkingHours';
 
 export default function LawyerProfile() {
   const router = useRouter();
+  const { tab } = useLocalSearchParams();
   const { isDark, toggleTheme, colors } = useTheme();
   const { showAlert, AlertComponent } = useCustomAlert();
   const [userData, setUserData] = useState<any>(null);
   const [loading, setLoading] = useState(false);
   const [uploadingImage, setUploadingImage] = useState(false);
   const [uploadingDoc, setUploadingDoc] = useState(false);
-  const [activeTab, setActiveTab] = useState('personal');
+  const [activeTab, setActiveTab] = useState(tab ? String(tab) : 'personal');
   const [formData, setFormData] = useState({
     first_name: '',
     last_name: '',

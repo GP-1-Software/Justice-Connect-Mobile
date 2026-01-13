@@ -3,6 +3,7 @@ import "./config/env.js";
 
 import cors from "cors";
 import express from "express";
+import os from "os";
 
 import authRouter from "./routes/authRoutes.js";
 import courtClerkRouter from "./routes/courtClerkRoutes.js";
@@ -57,10 +58,26 @@ app.get("/", (req, res) => {
     res.send("Justice-Connect Backend is running ✅");
 });
 
+// Function to get local IP address
+function getLocalIpAddress() {
+    const interfaces = os.networkInterfaces();
+    for (const name of Object.keys(interfaces)) {
+        for (const iface of interfaces[name]) {
+            // Skip internal (localhost) and non-IPv4 addresses
+            if (iface.family === 'IPv4' && !iface.internal) {
+                return iface.address;
+            }
+        }
+    }
+    return 'localhost';
+}
 
 app.listen(PORT, '0.0.0.0', () => {
-    console.log(`Backend running on http://0.0.0.0:${PORT}`);
-    console.log(`Also accessible at http://192.168.1.17:${PORT}`);
+    const localIp = getLocalIpAddress();
+    console.log(`\n🚀 Justice-Connect Backend is running!`);
+    console.log(`📡 Local:    http://localhost:${PORT}`);
+    console.log(`📱 Network:  http://${localIp}:${PORT}`);
+    console.log(`\n💡 Use the Network URL in your mobile app\n`);
 
     // Start notification scheduler
     startNotificationScheduler();

@@ -1,4 +1,5 @@
 import { useTheme } from '@/contexts/ThemeContext';
+import { API_BASE_URL } from '@/utils/apiConfig';
 import { Cairo_400Regular, Cairo_700Bold, useFonts } from '@expo-google-fonts/cairo';
 import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -18,8 +19,6 @@ import {
     View
 } from 'react-native';
 import { supabase } from '../../../lib/supabase';
-
-const API_BASE_URL = process.env.EXPO_PUBLIC_API_URL || 'http://192.168.1.10:5000';
 
 // API Functions
 const getConversationMessages = async (conversationId: string, userId?: number, userType?: string) => {

@@ -12,13 +12,15 @@ interface WebViewScreenProps {
   title?: string;
   showHeader?: boolean;
   enableWebNavigation?: boolean; // السماح بالتنقل داخل WebView
+  customStyles?: any; // custom styles لزر الرجوع
 }
 
 export default function WebViewScreen({ 
   url, 
   title, 
   showHeader = true,
-  enableWebNavigation = false // default: رجوع مباشر للـ native
+  enableWebNavigation = false, // default: رجوع مباشر للـ native
+  customStyles
 }: WebViewScreenProps) {
   const router = useRouter();
   const webViewRef = useRef<WebView>(null);
@@ -113,8 +115,20 @@ export default function WebViewScreen({
           localStorage.setItem('API_BASE_URL', '${API_BASE_URL}');
           window.API_BASE_URL = '${API_BASE_URL}';
           
+          // تطبيق dark mode
+          const isDarkMode = ${isDark};
+          localStorage.setItem('theme', isDarkMode ? 'dark' : 'light');
+          if (isDarkMode) {
+            document.documentElement.classList.add('dark');
+            document.body.classList.add('dark');
+          } else {
+            document.documentElement.classList.remove('dark');
+            document.body.classList.remove('dark');
+          }
+          
           console.log('✅ [WebView] Injected user data:', userData);
           console.log('✅ [WebView] Injected API_BASE_URL:', '${API_BASE_URL}');
+          console.log('✅ [WebView] Applied dark mode:', isDarkMode);
           
           // Override navigation for mobile
           window.mobileNavigate = function(route) {
@@ -131,7 +145,7 @@ export default function WebViewScreen({
             }));
           };
           
-          // إخفاء الـ header/nav من الويب
+          // إخفاء الـ header/nav من الويب وتطبيق الثيم
           const style = document.createElement('style');
           style.textContent = \`
             /* إخفاء الـ navigation/header */
@@ -147,15 +161,23 @@ export default function WebViewScreen({
               padding-top: 0 !important;
               margin-top: 0 !important;
             }
+            /* تطبيق dark mode colors */
+            ${isDark ? `
+              html, body {
+                background-color: #1f2937 !important;
+                color: #f9fafb !important;
+              }
+              .dark\\:bg-gray-800 {
+                background-color: #1f2937 !important;
+              }
+              .dark\\:text-white {
+                color: #f9fafb !important;
+              }
+            ` : ''}
           \`;
           document.head.appendChild(style);
         } else {
           console.warn('⚠️ [WebView] ReactNativeWebView not found');
-        }
-        
-        // Apply dark mode if needed
-        if (${isDark}) {
-          document.documentElement.classList.add('dark');
         }
       } catch (error) {
         console.error('❌ [WebView] Injection error:', error);
@@ -187,9 +209,9 @@ export default function WebViewScreen({
       {!showHeader && (
         <TouchableOpacity 
           onPress={handleGoBack}
-          style={[styles.floatingBackButton, { backgroundColor: colors.card }]}
+          style={[styles.floatingBackButton, customStyles, { backgroundColor: colors.card }]}
         >
-          <Ionicons name="arrow-back" size={24} color={colors.text} />
+          <Ionicons name="arrow-back" size={customStyles?.width ? 20 : 24} color={colors.text} />
         </TouchableOpacity>
       )}
 

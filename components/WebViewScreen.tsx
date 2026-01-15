@@ -28,25 +28,121 @@ export default function WebViewScreen({
   const [loading, setLoading] = useState(true);
   const [canGoBack, setCanGoBack] = useState(false);
   const [userData, setUserData] = useState<any>(null);
+  const [userDataLoaded, setUserDataLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [loadingTimeout, setLoadingTimeout] = useState<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     loadUserData();
   }, []);
 
+  useEffect(() => {
+    // Cleanup timeout on unmount
+    return () => {
+      if (loadingTimeout) {
+        clearTimeout(loadingTimeout);
+      }
+    };
+  }, [loadingTimeout]);
+
   const loadUserData = async () => {
     try {
       const userJson = await AsyncStorage.getItem('user');
+      console.log('📱 [WebViewScreen] Loading user data from AsyncStorage...');
       if (userJson) {
-        setUserData(JSON.parse(userJson));
+        const user = JSON.parse(userJson);
+        // Normalize user data - AsyncStorage may have user_id instead of id
+        const normalizedUser = {
+          ...user,
+          id: user.id || user.user_id,
+          user_id: user.user_id || user.id,
+        };
+        setUserData(normalizedUser);
+        console.log('✅ [WebViewScreen] User data loaded (summary):', {
+          id: normalizedUser.id,
+          user_id: normalizedUser.user_id,
+          user_type: normalizedUser.user_type,
+          name: normalizedUser.name || `${normalizedUser.first_name} ${normalizedUser.last_name}`
+        });
+        console.log('📋 [WebViewScreen] Full user data keys:', Object.keys(normalizedUser));
+      } else {
+        console.warn('⚠️ [WebViewScreen] No user data in AsyncStorage');
       }
     } catch (error) {
-      console.error('Error loading user data:', error);
+      console.error('❌ [WebViewScreen] Error loading user data:', error);
+    } finally {
+      setUserDataLoaded(true);
+      console.log('📱 [WebViewScreen] User data loading complete');
     }
   };
 
   const handleNavigationStateChange = (navState: any) => {
     setCanGoBack(navState.canGoBack);
+    
+    console.log('🌐 [Navigation State]', {
+      url: navState.url,
+      loading: navState.loading,
+      canGoBack: navState.canGoBack,
+      canGoForward: navState.canGoForward
+    });
+    
+    // Update loading state based on navigation
+    if (navState.loading) {
+      setLoading(true);
+      setError(null);
+      console.log('📱 [Navigation] Page loading...');
+    } else {
+      setLoading(false);
+      console.log('📱 [Navigation] Page loaded!');
+    }
+    
+    // Log navigation changes to detect redirects
+    if (navState.url !== url) {
+      console.log('🔄 [WebView Navigation] Redirect detected!');
+      console.log('   From:', url);
+      console.log('   To:', navState.url);
+    }
+    
+    // CRITICAL: حقن userData فوراً لما loading يصير false
+    // هذا بيصير قبل ما الـ web app يعمل auth check
+    if (!navState.loading && webViewRef.current && userData?.id) {
+      console.log('📱 [Navigation] Injecting user data immediately (loading complete)...');
+      const immediateInjectionScript = `
+        (function() {
+          try {
+            const mobileUserData = ${JSON.stringify(userData)};
+            localStorage.setItem('user', JSON.stringify(mobileUserData));
+            localStorage.setItem('isMobileApp', 'true');
+            localStorage.setItem('API_BASE_URL', '${API_BASE_URL}');
+            localStorage.setItem('theme', ${isDark} ? 'dark' : 'light');
+            
+            // Apply dark mode
+            const isDarkMode = ${isDark};
+            if (isDarkMode) {
+              document.documentElement.classList.add('dark');
+              document.body.classList.add('dark');
+            }
+            
+            if (window.ReactNativeWebView) {
+              window.ReactNativeWebView.postMessage(JSON.stringify({
+                type: 'LOG',
+                level: 'info',
+                message: '✅ [Immediate Inject] User ready: ' + window.location.pathname + ' | ID: ' + mobileUserData.id
+              }));
+            }
+          } catch (e) {
+            if (window.ReactNativeWebView) {
+              window.ReactNativeWebView.postMessage(JSON.stringify({
+                type: 'LOG',
+                level: 'error',
+                message: '❌ [Immediate Inject] Error: ' + e.message
+              }));
+            }
+          }
+        })();
+      `;
+      webViewRef.current.injectJavaScript(immediateInjectionScript);
+    }
   };
 
   const handleGoBack = () => {
@@ -67,6 +163,33 @@ export default function WebViewScreen({
   const handleMessage = (event: any) => {
     try {
       const data = JSON.parse(event.nativeEvent.data);
+      
+      // Handle LOG messages from WebView
+      if (data.type === 'LOG') {
+        const logPrefix = '🌐 [WebView]';
+        
+        // تجاهل أخطاء معينة
+        if (data.message && (
+          data.message.includes('Error loading appeal') ||
+          // Only skip "Error sending notifications" for ERROR level (not warnings/info)
+          (data.level === 'error' && data.message.includes('Error sending notifications')) ||
+          (data.message.includes('Failed to fetch') && 
+           !data.message.includes('notification') && 
+           !data.message.includes('appointment') &&
+           !data.message.includes('Supabase'))
+        )) {
+          return; // Skip logging these errors
+        }
+        
+        if (data.level === 'error') {
+          console.error(logPrefix, data.message);
+        } else if (data.level === 'warn') {
+          console.warn(logPrefix, data.message);
+        } else {
+          console.log(logPrefix, data.message);
+        }
+        return;
+      }
       
       // Handle messages from WebView
       if (data.type === 'NAVIGATE') {
@@ -102,22 +225,161 @@ export default function WebViewScreen({
     setLoading(false);
   };
 
+  const injectedJavaScriptBeforeContentLoaded = `
+    (function() {
+      try {
+        // Send log to mobile
+        if (window.ReactNativeWebView) {
+          window.ReactNativeWebView.postMessage(JSON.stringify({
+            type: 'LOG',
+            level: 'info',
+            message: '🌐 [Pre-Load] Starting injection... URL: ' + window.location.href
+          }));
+        }
+        
+        // حقن userData في localStorage قبل تحميل المحتوى - CRITICAL للـ auth
+        const mobileUserData = ${JSON.stringify(userData || {})};
+        
+        if (mobileUserData && mobileUserData.id) {
+          localStorage.setItem('user', JSON.stringify(mobileUserData));
+          localStorage.setItem('isMobileApp', 'true');
+          localStorage.setItem('API_BASE_URL', '${API_BASE_URL}');
+          localStorage.setItem('theme', ${isDark} ? 'dark' : 'light');
+          
+          if (window.ReactNativeWebView) {
+            window.ReactNativeWebView.postMessage(JSON.stringify({
+              type: 'LOG',
+              level: 'info',
+              message: '✅ [Pre-Load] User injected: ' + mobileUserData.id + ' | Keys: ' + Object.keys(mobileUserData).length
+            }));
+          }
+        } else {
+          if (window.ReactNativeWebView) {
+            window.ReactNativeWebView.postMessage(JSON.stringify({
+              type: 'LOG',
+              level: 'warn',
+              message: '⚠️ [Pre-Load] No valid user data'
+            }));
+          }
+        }
+      } catch (error) {
+        if (window.ReactNativeWebView) {
+          window.ReactNativeWebView.postMessage(JSON.stringify({
+            type: 'LOG',
+            level: 'error',
+            message: '❌ [Pre-Load] Error: ' + error.message
+          }));
+        }
+      }
+    })();
+    true;
+  `;
+
   const injectedJavaScript = `
     (function() {
       try {
-        // Store user data in localStorage for web app to use
+        // Send log to mobile
         if (window.ReactNativeWebView) {
-          const userData = ${JSON.stringify(userData)};
-          localStorage.setItem('user', JSON.stringify(userData));
+          window.ReactNativeWebView.postMessage(JSON.stringify({
+            type: 'LOG',
+            level: 'info',
+            message: '🌐 [Post-Load] Starting injection...'
+          }));
+        }
+        
+        // Double-check: Store user data في localStorage
+        const mobileUserData = ${JSON.stringify(userData)};
+        
+        if (mobileUserData && mobileUserData.id) {
+          localStorage.setItem('user', JSON.stringify(mobileUserData));
           localStorage.setItem('isMobileApp', 'true');
-          
-          // تعيين API URL للويب بشكل dynamic
           localStorage.setItem('API_BASE_URL', '${API_BASE_URL}');
+          localStorage.setItem('theme', ${isDark} ? 'dark' : 'light');
+          
+          // Verify localStorage
+          const storedUser = localStorage.getItem('user');
+          
+          if (window.ReactNativeWebView) {
+            window.ReactNativeWebView.postMessage(JSON.stringify({
+              type: 'LOG',
+              level: 'info',
+              message: '✅ [Post-Load] User saved: ' + mobileUserData.id + ' (' + mobileUserData.user_type + ')'
+            }));
+            window.ReactNativeWebView.postMessage(JSON.stringify({
+              type: 'LOG',
+              level: 'info',
+              message: '🌐 localStorage.user: ' + (storedUser ? 'EXISTS' : 'NULL')
+            }));
+          }
+        } else {
+          if (window.ReactNativeWebView) {
+            window.ReactNativeWebView.postMessage(JSON.stringify({
+              type: 'LOG',
+              level: 'warn',
+              message: '⚠️ [Post-Load] Invalid userData - missing id'
+            }));
+          }
+        }
+        
+        // Setup React Native WebView bridge
+        if (window.ReactNativeWebView) {
           window.API_BASE_URL = '${API_BASE_URL}';
           
-          // تطبيق dark mode
+          // Capture console errors and send to mobile
+          const originalError = console.error;
+          console.error = function(...args) {
+            originalError.apply(console, args);
+            window.ReactNativeWebView.postMessage(JSON.stringify({
+              type: 'LOG',
+              level: 'error',
+              message: '🌐 [Console Error] ' + args.join(' ')
+            }));
+          };
+          
+          // Capture console.log and send to mobile (only once per session)
+          if (!window._consoleOverridden) {
+            window._consoleOverridden = true;
+            const originalLog = console.log;
+            console.log = function(...args) {
+              originalLog.apply(console, args);
+              // Send important logs to mobile
+              const message = args.join(' ');
+              if (message.includes('📤') || message.includes('✅') || message.includes('❌') || 
+                  message.includes('⚠️') || message.includes('notification') || 
+                  message.includes('Unread count') || message.includes('appointment')) {
+                window.ReactNativeWebView.postMessage(JSON.stringify({
+                  type: 'LOG',
+                  level: 'info',
+                  message: '🌐 [Console] ' + message
+                }));
+              }
+            };
+          }
+          
+          // Capture console.warn
+          const originalWarn = console.warn;
+          console.warn = function(...args) {
+            originalWarn.apply(console, args);
+            const message = args.join(' ');
+            // Always send warnings to mobile
+            window.ReactNativeWebView.postMessage(JSON.stringify({
+              type: 'LOG',
+              level: 'warn',
+              message: '🌐 [Warn] ' + message
+            }));
+          };
+          
+          // Capture unhandled errors
+          window.addEventListener('error', function(e) {
+            window.ReactNativeWebView.postMessage(JSON.stringify({
+              type: 'LOG',
+              level: 'error',
+              message: '🌐 [Runtime Error] ' + e.message + ' at ' + e.filename + ':' + e.lineno
+            }));
+          });
+          
+          // تطبيق dark mode على DOM
           const isDarkMode = ${isDark};
-          localStorage.setItem('theme', isDarkMode ? 'dark' : 'light');
           if (isDarkMode) {
             document.documentElement.classList.add('dark');
             document.body.classList.add('dark');
@@ -126,9 +388,9 @@ export default function WebViewScreen({
             document.body.classList.remove('dark');
           }
           
-          console.log('✅ [WebView] Injected user data:', userData);
-          console.log('✅ [WebView] Injected API_BASE_URL:', '${API_BASE_URL}');
-          console.log('✅ [WebView] Applied dark mode:', isDarkMode);
+          console.log('✅ [WebView Bridge] Setup complete');
+          console.log('🌐 API_BASE_URL:', window.API_BASE_URL);
+          console.log('🌐 Dark mode:', isDarkMode);
           
           // Override navigation for mobile
           window.mobileNavigate = function(route) {
@@ -186,6 +448,16 @@ export default function WebViewScreen({
     true;
   `;
 
+  // عرض loading حتى يتم تحميل userData
+  if (!userDataLoaded) {
+    return (
+      <View style={[styles.container, { backgroundColor: colors.background, justifyContent: 'center', alignItems: 'center' }]}>
+        <ActivityIndicator size="large" color="#2563eb" />
+        <Text style={[styles.loadingText, { color: colors.text }]}>جاري التحضير...</Text>
+      </View>
+    );
+  }
+
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
       {showHeader && (
@@ -220,18 +492,142 @@ export default function WebViewScreen({
         source={{ uri: url }}
         style={styles.webview}
         onLoadStart={() => {
-          setLoading(true);
-          setError(null);
-          console.log('WebView loading:', url);
+          // onLoadStart بس للـ initial load
+          // onNavigationStateChange بيدير كل loading states بعد هيك
+          console.log('📱 [WebViewScreen] Initial load:', url);
+          if (userData?.id) {
+            console.log('📱 [WebViewScreen] User:', userData.id, userData.user_type);
+          }
         }}
-        onLoadEnd={() => {
+        onLoadEnd={(event) => {
+          if (loadingTimeout) {
+            clearTimeout(loadingTimeout);
+            setLoadingTimeout(null);
+          }
           setLoading(false);
-          console.log('WebView loaded successfully');
+          
+          const currentUrl = event.nativeEvent.url;
+          console.log('✅ [WebView LoadEnd] Page loaded:', currentUrl);
+          
+          // CRITICAL: حقن userData بعد كل تحميل صفحة (بما فيها الصفحات الجديدة بعد navigation)
+          if (webViewRef.current && userData?.id) {
+            // Delay قصير جداً عشان DOM يكون جاهز
+            setTimeout(() => {
+              if (webViewRef.current) {
+                console.log('📱 [LoadEnd] Injecting user data with delay...');
+                const fullInjectionScript = `
+                  (function() {
+                    try {
+                      // Inject user data
+                      const mobileUserData = ${JSON.stringify(userData)};
+                      localStorage.setItem('user', JSON.stringify(mobileUserData));
+                      localStorage.setItem('isMobileApp', 'true');
+                      localStorage.setItem('API_BASE_URL', '${API_BASE_URL}');
+                      localStorage.setItem('theme', ${isDark} ? 'dark' : 'light');
+                      
+                      // Apply dark mode
+                      const isDarkMode = ${isDark};
+                      if (isDarkMode) {
+                        document.documentElement.classList.add('dark');
+                        document.body.classList.add('dark');
+                      }
+                      
+                      // Setup error capturing (only once)
+                      if (window.ReactNativeWebView && !window._errorHandlerSetup) {
+                        window._errorHandlerSetup = true;
+                        
+                        const originalError = console.error;
+                        console.error = function(...args) {
+                          originalError.apply(console, args);
+                          window.ReactNativeWebView.postMessage(JSON.stringify({
+                            type: 'LOG',
+                            level: 'error',
+                            message: '🌐 [Error] ' + args.join(' ')
+                          }));
+                        };
+                        
+                        // Capture console.log
+                        const originalLog = console.log;
+                        console.log = function(...args) {
+                          originalLog.apply(console, args);
+                          const message = args.join(' ');
+                          if (message.includes('📤') || message.includes('✅') || message.includes('❌') || 
+                              message.includes('⚠️') || message.includes('notification') || 
+                              message.includes('Unread count') || message.includes('appointment')) {
+                            window.ReactNativeWebView.postMessage(JSON.stringify({
+                              type: 'LOG',
+                              level: 'info',
+                              message: '🌐 ' + message
+                            }));
+                          }
+                        };
+                        
+                        // Capture console.warn
+                        const originalWarn = console.warn;
+                        console.warn = function(...args) {
+                          originalWarn.apply(console, args);
+                          const message = args.join(' ');
+                          // Always send warnings
+                          window.ReactNativeWebView.postMessage(JSON.stringify({
+                            type: 'LOG',
+                            level: 'warn',
+                            message: '🌐 [Warn] ' + message
+                          }));
+                        };
+                        
+                        window.addEventListener('error', function(e) {
+                          window.ReactNativeWebView.postMessage(JSON.stringify({
+                            type: 'LOG',
+                            level: 'error',
+                            message: '🌐 [Runtime Error] ' + e.message
+                          }));
+                        });
+                      }
+                      
+                      if (window.ReactNativeWebView) {
+                        window.ReactNativeWebView.postMessage(JSON.stringify({
+                          type: 'LOG',
+                          level: 'info',
+                          message: '✅ [LoadEnd Delayed] Page fully ready: ' + window.location.pathname + ' | User: ' + mobileUserData.id
+                        }));
+                      }
+                    } catch (e) {
+                      if (window.ReactNativeWebView) {
+                        window.ReactNativeWebView.postMessage(JSON.stringify({
+                          type: 'LOG',
+                          level: 'error',
+                          message: '❌ [LoadEnd Injection] Error: ' + e.message
+                        }));
+                      }
+                    }
+                  })();
+                `;
+                webViewRef.current.injectJavaScript(fullInjectionScript);
+              }
+            }, 500); // 500ms delay - أطول عشان نتأكد إن DOM جاهز فعلاً
+          }
         }}
         onError={handleError}
         onHttpError={handleHttpError}
         onNavigationStateChange={handleNavigationStateChange}
+        // عرض error إذا فشل التحميل
+        renderError={(errorName) => (
+          <View style={styles.errorContainer}>
+            <Ionicons name="alert-circle" size={64} color="#ef4444" />
+            <Text style={[styles.errorTitle, { color: colors.text }]}>خطأ في تحميل الصفحة</Text>
+            <Text style={[styles.errorMessage, { color: colors.textSecondary }]}>
+              تعذر تحميل المحتوى. يرجى التحقق من الاتصال بالإنترنت.
+            </Text>
+            <TouchableOpacity
+              style={styles.retryButton}
+              onPress={() => webViewRef.current?.reload()}
+            >
+              <Text style={styles.retryButtonText}>إعادة المحاولة</Text>
+            </TouchableOpacity>
+          </View>
+        )}
         onMessage={handleMessage}
+        injectedJavaScriptBeforeContentLoaded={injectedJavaScriptBeforeContentLoaded}
         injectedJavaScript={injectedJavaScript}
         javaScriptEnabled={true}
         domStorageEnabled={true}

@@ -26,8 +26,10 @@ export default function RootLayout() {
         <Stack.Screen name="home" />
         <Stack.Screen name="login" />
         <Stack.Screen name="signup" />
-        <Stack.Screen name="client/dashboard" />
-        <Stack.Screen name="lawyer/dashboard" />
+        <Stack.Screen name="client" />
+        <Stack.Screen name="lawyer" />
+        <Stack.Screen name="admin" />
+        <Stack.Screen name="court-clerk" />
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="modal" options={{ presentation: 'modal', title: 'Modal' }} />
       </Stack>

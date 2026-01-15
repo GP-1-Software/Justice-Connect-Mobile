@@ -202,12 +202,40 @@ export default function ClientDashboard() {
     if (userData) {
       loadStats();
       
-      // تحديث الإحصائيات كل 30 ثانية
+      // Real-time subscription للإشعارات
+      const userId = userData?.user_id || userData?.id;
+      console.log('🔔 [Dashboard] Setting up real-time notifications subscription for user:', userId);
+      
+      const notificationsChannel = supabase
+        .channel(`notifications-${userId}-client`)
+        .on(
+          'postgres_changes',
+          {
+            event: '*',
+            schema: 'public',
+            table: 'notifications',
+            filter: `user_id=eq.${userId}`,
+          },
+          (payload: any) => {
+            console.log('🔔 [Dashboard] Notification change detected:', payload.eventType);
+            // تحديث الإحصائيات فوراً
+            loadStats();
+          }
+        )
+        .subscribe((status) => {
+          console.log('🔔 [Dashboard] Notifications subscription status:', status);
+        });
+      
+      // Polling كل 3 ثواني كـ backup
       const interval = setInterval(() => {
         loadStats();
-      }, 30000);
+      }, 3000);
       
-      return () => clearInterval(interval);
+      return () => {
+        console.log('🔔 [Dashboard] Cleaning up notifications subscription');
+        supabase.removeChannel(notificationsChannel);
+        clearInterval(interval);
+      };
     }
   }, [userData]);
 

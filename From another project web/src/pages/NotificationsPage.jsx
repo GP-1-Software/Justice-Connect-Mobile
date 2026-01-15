@@ -1,9 +1,9 @@
-import React, { useState, useEffect } from 'react';
+import { AlertCircle, Bell, Briefcase, Calendar, Check, CheckCheck, Clock, DollarSign, Filter, MessageCircle, Trash2 } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Bell, Check, CheckCheck, Trash2, Filter, Calendar, MessageCircle, Briefcase, DollarSign, Clock, AlertCircle } from 'lucide-react';
-import { useNotifications } from '../hooks/useNotifications';
-import { useLawyerAuth } from '../hooks/useLawyerAuth';
 import { useClientAuth } from '../hooks/useClientAuth';
+import { useLawyerAuth } from '../hooks/useLawyerAuth';
+import { useNotifications } from '../hooks/useNotifications';
 
 /**
  * Full Notifications Page
@@ -37,6 +37,19 @@ const NotificationsPage = () => {
         }
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [userId, userType]);
+
+    // Refetch when page becomes visible (for mobile WebView)
+    useEffect(() => {
+        const handleVisibilityChange = () => {
+            if (!document.hidden && userId && userType) {
+                console.log('📱 Page visible - refetching notifications');
+                refetch();
+            }
+        };
+
+        document.addEventListener('visibilitychange', handleVisibilityChange);
+        return () => document.removeEventListener('visibilitychange', handleVisibilityChange);
+    }, [userId, userType, refetch]);
 
     // Show loading if no user info
     if (!userId || !userType) {

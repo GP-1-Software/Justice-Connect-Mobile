@@ -1,25 +1,18 @@
-import React, { useState, useEffect } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
-import { 
-  Calendar, 
-  Clock, 
-  User, 
-  MapPin, 
-  Phone, 
-  Video, 
-  MessageSquare,
-  CreditCard,
-  Check,
-  ArrowRight,
-  ArrowLeft,
-  Star,
-  ChevronDown,
-  ChevronUp
+import {
+    ArrowLeft,
+    ArrowRight,
+    Check,
+    MapPin,
+    Phone,
+    User,
+    Video
 } from 'lucide-react';
-import { supabase } from '../../supabaseClient';
+import { useEffect, useState } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
 import { useClientAuth } from '../../hooks/useClientAuth';
 import { createAppointment } from '../../services/appointmentApi';
 import { getLawyerAvailableSlots } from '../../services/lawyerApi';
+import { supabase } from '../../supabaseClient';
 import { formatSpecialization } from '../../utils/formatters';
 
 const BookAppointment = () => {
@@ -137,7 +130,17 @@ const BookAppointment = () => {
         notes: notes
       };
 
-      await createAppointment(appointmentData);
+      console.log('📤 Creating appointment...', {
+        clientId: userProfile.user_id,
+        lawyerId: parseInt(lawyerId),
+        date: selectedDate,
+        time: selectedTime
+      });
+
+      const createdAppointment = await createAppointment(appointmentData);
+      
+      console.log('✅ Appointment created successfully:', createdAppointment.id);
+      console.log('📬 Notifications will be sent automatically by appointmentApi');
       
       alert('تم حجز الموعد بنجاح!');
       navigate('/client/appointments');

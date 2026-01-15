@@ -1,32 +1,32 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
-import { useTranslation } from 'react-i18next';
 import {
-  Calendar,
-  Clock,
-  User,
-  Phone,
-  Video,
-  MapPin,
-  FileText,
-  AlertCircle,
-  Search,
-  Filter,
-  X,
-  CheckCircle,
-  XCircle,
-  AlertTriangle,
-  Ban,
-  TrendingUp,
-  CheckSquare,
-  Clock3
+    AlertCircle,
+    AlertTriangle,
+    Ban,
+    Calendar,
+    CheckCircle,
+    CheckSquare,
+    Clock,
+    Clock3,
+    FileText,
+    Filter,
+    MapPin,
+    Phone,
+    Search,
+    TrendingUp,
+    User,
+    Video,
+    X,
+    XCircle
 } from 'lucide-react';
-import { useClientAuth } from '../../hooks/useClientAuth';
-import { getClientAppointments, cancelAppointment } from '../../services/appointmentApi';
-import { getMeetingByAppointment } from '../../services/meetingApi';
-import { formatSpecialization } from '../../utils/formatters';
+import React, { useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { useNavigate, useParams } from 'react-router-dom';
 import MeetingCard from '../../components/shared/MeetingCard';
+import { useClientAuth } from '../../hooks/useClientAuth';
+import { cancelAppointment, getClientAppointments } from '../../services/appointmentApi';
+import { getMeetingByAppointment } from '../../services/meetingApi';
 import { supabase } from '../../supabaseClient';
+import { formatSpecialization } from '../../utils/formatters';
 
 const Appointments = () => {
   const { t } = useTranslation();
@@ -883,7 +883,8 @@ const Appointments = () => {
                           </button>
                         )}
 
-                        {isUpcoming && appointment.status === 'pending' && (
+                        {/* السماح بإلغاء المواعيد pending بغض النظر عن التاريخ */}
+                        {appointment.status === 'pending' && (
                           <button
                             onClick={() => openCancelModal(appointment)}
                             className="flex items-center justify-center space-x-2 space-x-reverse px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-all shadow-md hover:shadow-lg"

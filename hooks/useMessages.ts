@@ -35,7 +35,10 @@ export const useMessages = (userId: number, userType: string) => {
       setConversations(data);
       setError(null);
     } catch (err: any) {
-      setError(err.message);
+      // Don't show fetch errors to user
+      if (!err.message?.includes('Failed to fetch') && !err.message?.includes('NetworkError')) {
+        setError(err.message);
+      }
       console.error('Error loading conversations:', err);
     } finally {
       setLoading(false);
@@ -53,7 +56,10 @@ export const useMessages = (userId: number, userType: string) => {
       // Mark messages as read
       await markMessagesAsRead(conversationId, userId, userType);
     } catch (err: any) {
-      setError(err.message);
+      // Don't show fetch errors to user
+      if (!err.message?.includes('Failed to fetch') && !err.message?.includes('NetworkError')) {
+        setError(err.message);
+      }
       console.error('Error loading messages:', err);
     } finally {
       setLoading(false);
@@ -106,7 +112,10 @@ export const useMessages = (userId: number, userType: string) => {
         )
       );
     } catch (err: any) {
-      setError(err.message);
+      // Don't show fetch errors to user
+      if (!err.message?.includes('Failed to fetch') && !err.message?.includes('NetworkError')) {
+        setError(err.message);
+      }
       console.error('Error sending message:', err);
     }
   };

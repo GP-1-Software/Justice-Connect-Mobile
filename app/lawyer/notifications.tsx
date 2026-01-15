@@ -106,7 +106,10 @@ export default function NotificationsPage() {
       await markRead(notification.notification_id);
     }
 
-    if (notification.action_url) {
+    // معالجة خاصة لإشعارات الرسائل - التوجيه للـ Native
+    if (notification.action_url === 'NATIVE_MESSAGES' || notification.type === 'new_message') {
+      router.push('/lawyer/messages');
+    } else if (notification.action_url) {
       router.push(notification.action_url as any);
     }
   };

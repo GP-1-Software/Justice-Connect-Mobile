@@ -1,5 +1,5 @@
-import express from "express";
 import { createClient } from "@supabase/supabase-js";
+import express from "express";
 
 const router = express.Router();
 
@@ -263,7 +263,8 @@ router.post("/messages/send", async (req, res) => {
                     related_id: null, // Conversation ID is UUID, not integer
                     related_type: 'conversation',
                     priority: 'normal',
-                    action_url: `/${receiver_type}/messages?conversation=${conversation_id}`
+                    // استخدام NATIVE_MESSAGES للتوجيه للصفحة Native
+                    action_url: `NATIVE_MESSAGES`
                 })
                 .select()
                 .single();

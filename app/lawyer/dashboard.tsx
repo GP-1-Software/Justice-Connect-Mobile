@@ -210,6 +210,40 @@ export default function LawyerDashboard() {
   useEffect(() => {
     if (userData) {
       loadStats();
+      
+      // Real-time subscription للإشعارات
+      console.log('🔔 [Lawyer Dashboard] Setting up real-time notifications subscription for user:', userData.lawyer_id);
+      
+      const notificationsChannel = supabase
+        .channel(`notifications-${userData.lawyer_id}-lawyer`)
+        .on(
+          'postgres_changes',
+          {
+            event: '*',
+            schema: 'public',
+            table: 'notifications',
+            filter: `user_id=eq.${userData.lawyer_id}`,
+          },
+          (payload: any) => {
+            console.log('🔔 [Lawyer Dashboard] Notification change detected:', payload.eventType);
+            // تحديث الإحصائيات فوراً
+            loadStats();
+          }
+        )
+        .subscribe((status) => {
+          console.log('🔔 [Lawyer Dashboard] Notifications subscription status:', status);
+        });
+      
+      // Polling كل 3 ثواني كـ backup
+      const interval = setInterval(() => {
+        loadStats();
+      }, 3000);
+      
+      return () => {
+        console.log('🔔 [Lawyer Dashboard] Cleaning up notifications subscription');
+        supabase.removeChannel(notificationsChannel);
+        clearInterval(interval);
+      };
     }
   }, [userData]);
 

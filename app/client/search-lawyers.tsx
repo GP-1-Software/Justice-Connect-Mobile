@@ -13,6 +13,7 @@ export default function SearchLawyers() {
         url={getWebViewUrl(CLIENT_ROUTES.SEARCH_LAWYERS)}
         title="Search Lawyers"
         showHeader={false}
+        enableWebNavigation={true}
         customStyles={styles.floatingButton}
       />
     </View>

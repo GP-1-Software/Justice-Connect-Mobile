@@ -1,20 +1,18 @@
-import React, { useState, useRef, useEffect } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
 import {
-  Scale,
-  Bell,
-  User,
-  Menu,
-  Home,
-  LogOut,
-  Settings,
-  Sun,
-  Moon
+    LogOut,
+    Menu,
+    Moon,
+    Scale,
+    Settings,
+    Sun,
+    User
 } from 'lucide-react';
-import NotificationBell from '../notifications/NotificationBell';
-import { useLawyerAuth } from '../../hooks/useLawyerAuth';
+import { useEffect, useRef, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import { useTheme } from '../../context/ThemeContext';
-import RoleSwitcher from '../RoleSwitcher';
+import { useLawyerAuth } from '../../hooks/useLawyerAuth';
+import NotificationBell from '../notifications/NotificationBell';
+// RoleSwitcher removed - using fixed role display now
 
 const LawyerNavbar = ({ onMenuClick }) => {
   const { lawyer, signOut } = useLawyerAuth();
@@ -72,8 +70,10 @@ const LawyerNavbar = ({ onMenuClick }) => {
 
           {/* Desktop Menu */}
           <div className="hidden md:flex items-center space-x-6 space-x-reverse">
-            {/* Role Switcher */}
-            <RoleSwitcher />
+            {/* Fixed Role Badge */}
+            <div className="px-3 py-1.5 bg-blue-100 dark:bg-blue-900/30 rounded-lg">
+              <span className="text-sm font-semibold text-blue-700 dark:text-blue-300">محامي</span>
+            </div>
 
             {/* Theme Toggle */}
             <button

@@ -4,7 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useRouter } from 'expo-router';
 import React, { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, BackHandler, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { WebView } from 'react-native-webview';
 
 interface WebViewScreenProps {
@@ -13,6 +13,8 @@ interface WebViewScreenProps {
   showHeader?: boolean;
   enableWebNavigation?: boolean; // السماح بالتنقل داخل WebView
   customStyles?: any; // custom styles لزر الرجوع
+  customHeader?: React.ReactNode; // Custom header component
+  showFloatingLogout?: boolean; // إظهار زر logout العائم (admin/court-clerk فقط)
 }
 
 export default function WebViewScreen({ 
@@ -20,13 +22,16 @@ export default function WebViewScreen({
   title, 
   showHeader = true,
   enableWebNavigation = false, // default: رجوع مباشر للـ native
-  customStyles
+  customStyles,
+  customHeader,
+  showFloatingLogout = false // default: مخفي إلا في admin/court-clerk
 }: WebViewScreenProps) {
   const router = useRouter();
   const webViewRef = useRef<WebView>(null);
   const { isDark, colors } = useTheme();
   const [loading, setLoading] = useState(true);
   const [canGoBack, setCanGoBack] = useState(false);
+  const [currentUrl, setCurrentUrl] = useState(url);
   const [userData, setUserData] = useState<any>(null);
   const [userDataLoaded, setUserDataLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -48,20 +53,33 @@ export default function WebViewScreen({
   const loadUserData = async () => {
     try {
       const userJson = await AsyncStorage.getItem('user');
-      console.log('📱 [WebViewScreen] Loading user data from AsyncStorage...');
+      // console.log('📱 [WebViewScreen] Loading user data from AsyncStorage...');
       if (userJson) {
         const user = JSON.parse(userJson);
-        // Normalize user data - AsyncStorage may have user_id instead of id
+        // Normalize user data - support all ID types
+        // CRITICAL: Preserve role and user_type as-is from AsyncStorage
         const normalizedUser = {
-          ...user,
-          id: user.id || user.user_id,
-          user_id: user.user_id || user.id,
+          ...user, // Keep ALL original data
+          // For admin/super_admin, use admin_id as primary ID
+          // For court_clerk, use user_id
+          // For lawyer, use lawyer_id
+          // For client, use user_id
+          id: user.admin_id || user.lawyer_id || user.user_id || user.id,
+          user_id: user.user_id || user.admin_id || user.lawyer_id || user.id,
+          admin_id: user.admin_id,
+          lawyer_id: user.lawyer_id,
+          // Ensure role is preserved for admin/super_admin distinction
+          role: user.role || user.user_type,
+          user_type: user.user_type || user.role,
         };
         setUserData(normalizedUser);
         console.log('✅ [WebViewScreen] User data loaded (summary):', {
           id: normalizedUser.id,
           user_id: normalizedUser.user_id,
+          admin_id: normalizedUser.admin_id,
+          lawyer_id: normalizedUser.lawyer_id,
           user_type: normalizedUser.user_type,
+          role: normalizedUser.role,
           name: normalizedUser.name || `${normalizedUser.first_name} ${normalizedUser.last_name}`
         });
         console.log('📋 [WebViewScreen] Full user data keys:', Object.keys(normalizedUser));
@@ -78,6 +96,7 @@ export default function WebViewScreen({
 
   const handleNavigationStateChange = (navState: any) => {
     setCanGoBack(navState.canGoBack);
+    setCurrentUrl(navState.url); // Track current URL
     
     console.log('🌐 [Navigation State]', {
       url: navState.url,
@@ -159,6 +178,50 @@ export default function WebViewScreen({
       router.back();
     }
   };
+
+  const handleLogout = async () => {
+    try {
+      console.log('🚪 [Logout] Clearing user data...');
+      await AsyncStorage.removeItem('user');
+      console.log('✅ [Logout] User data cleared');
+      router.replace('/home');
+    } catch (error) {
+      console.error('❌ [Logout] Error:', error);
+    }
+  };
+
+  // Check if current page is a main dashboard (should show logout instead of back)
+  // Use currentUrl instead of url to check the actual current page
+  const isMainDashboard = currentUrl.includes('/dashboard') && 
+    (currentUrl.includes('admin') || currentUrl.includes('court-clerk'));
+
+  // Handle Android hardware back button
+  useEffect(() => {
+    const backAction = () => {
+      // If on main dashboard, prevent going back (stay on page)
+      if (isMainDashboard && enableWebNavigation) {
+        console.log('🚫 [Back Handler] Prevented: Main dashboard - use logout button');
+        return true; // Prevent default back action
+      }
+      
+      // If can go back in WebView, do that
+      if (enableWebNavigation && canGoBack && webViewRef.current) {
+        webViewRef.current.goBack();
+        return true; // Prevent default back action
+      }
+      
+      // Otherwise, allow default back (navigate to previous route)
+      return false;
+    };
+
+    const backHandler = BackHandler.addEventListener(
+      'hardwareBackPress',
+      backAction
+    );
+
+    return () => backHandler.remove();
+  }, [isMainDashboard, enableWebNavigation, canGoBack]);
+
 
   const handleMessage = (event: any) => {
     try {
@@ -246,6 +309,18 @@ export default function WebViewScreen({
           localStorage.setItem('API_BASE_URL', '${API_BASE_URL}');
           localStorage.setItem('theme', ${isDark} ? 'dark' : 'light');
           
+          // Setup API_BASE_URL and fetch override
+          window.API_BASE_URL = '${API_BASE_URL}';
+          
+          // Override fetch EARLY to replace localhost with mobile API URL
+          const originalFetch = window.fetch;
+          window.fetch = function(url, options) {
+            if (typeof url === 'string' && url.includes('localhost:5000')) {
+              url = url.replace('http://localhost:5000', window.API_BASE_URL);
+            }
+            return originalFetch(url, options);
+          };
+          
           if (window.ReactNativeWebView) {
             window.ReactNativeWebView.postMessage(JSON.stringify({
               type: 'LOG',
@@ -312,11 +387,19 @@ export default function WebViewScreen({
             }));
           }
         } else {
-          if (window.ReactNativeWebView) {
+          // Log only if truly invalid (no IDs at all)
+          const hasAnyId = mobileUserData && (
+            mobileUserData.id || 
+            mobileUserData.user_id || 
+            mobileUserData.admin_id || 
+            mobileUserData.lawyer_id
+          );
+          
+          if (!hasAnyId && window.ReactNativeWebView) {
             window.ReactNativeWebView.postMessage(JSON.stringify({
               type: 'LOG',
               level: 'warn',
-              message: '⚠️ [Post-Load] Invalid userData - missing id'
+              message: '⚠️ [Post-Load] Invalid userData - missing all ID fields'
             }));
           }
         }
@@ -324,6 +407,21 @@ export default function WebViewScreen({
         // Setup React Native WebView bridge
         if (window.ReactNativeWebView) {
           window.API_BASE_URL = '${API_BASE_URL}';
+          
+          // Override fetch to replace localhost:5000 with API_BASE_URL
+          const originalFetch = window.fetch;
+          window.fetch = function(url, options) {
+            // If URL contains localhost:5000 or localhost:3000, replace with API_BASE_URL
+            if (typeof url === 'string') {
+              if (url.includes('localhost:5000')) {
+                url = url.replace('http://localhost:5000', window.API_BASE_URL);
+                console.log('🔄 [Fetch Override] Replaced localhost:5000 with:', window.API_BASE_URL);
+              } else if (url.includes('localhost:3000')) {
+                // Keep localhost:3000 for web app itself
+              }
+            }
+            return originalFetch(url, options);
+          };
           
           // Capture console errors and send to mobile
           const originalError = console.error;
@@ -460,7 +558,11 @@ export default function WebViewScreen({
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
-      {showHeader && (
+      {/* Custom Header (for admin/court-clerk) */}
+      {customHeader && customHeader}
+      
+      {/* Default Header */}
+      {showHeader && !customHeader && (
         <View style={[styles.header, { backgroundColor: colors.card, borderBottomColor: colors.border }]}>
           <TouchableOpacity onPress={handleGoBack} style={styles.backButton}>
             <Ionicons name="arrow-back" size={24} color={colors.text} />
@@ -469,22 +571,42 @@ export default function WebViewScreen({
             <Text style={[styles.headerTitle, { color: colors.text }]}>{title}</Text>
           )}
           <TouchableOpacity 
-            onPress={() => webViewRef.current?.reload()} 
-            style={styles.reloadButton}
+            onPress={handleLogout} 
+            style={styles.logoutButton}
           >
-            <Ionicons name="reload" size={24} color={colors.text} />
+            <Ionicons name="log-out-outline" size={24} color="#ef4444" />
           </TouchableOpacity>
         </View>
       )}
 
-      {/* زر رجوع عائم عند fullscreen */}
-      {!showHeader && (
-        <TouchableOpacity 
-          onPress={handleGoBack}
-          style={[styles.floatingBackButton, customStyles, { backgroundColor: colors.card }]}
-        >
-          <Ionicons name="arrow-back" size={customStyles?.width ? 20 : 24} color={colors.text} />
-        </TouchableOpacity>
+      {/* زر رجوع عائم عند fullscreen - دائماً للرجوع */}
+      {!showHeader && !customHeader && (
+        <>
+          <TouchableOpacity 
+            onPress={handleGoBack}
+            style={[styles.floatingBackButton, customStyles, { backgroundColor: colors.card }]}
+          >
+            <Ionicons 
+              name="arrow-back" 
+              size={customStyles?.width ? 20 : 24} 
+              color={colors.text} 
+            />
+          </TouchableOpacity>
+          
+          {/* زر Logout عائم في الزاوية اليمنى - فقط admin/court-clerk */}
+          {showFloatingLogout && (
+            <TouchableOpacity 
+              onPress={handleLogout}
+              style={[styles.floatingLogoutButton, { backgroundColor: '#ef4444' }]}
+            >
+              <Ionicons 
+                name="log-out-outline" 
+                size={24} 
+                color="white" 
+              />
+            </TouchableOpacity>
+          )}
+        </>
       )}
 
       <WebView
@@ -720,6 +842,25 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.3,
     shadowRadius: 8,
+  },
+  floatingLogoutButton: {
+    position: 'absolute',
+    bottom: 80, // في الأسفل بدلاً من الأعلى
+    right: 16, // في الجهة اليمين
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    justifyContent: 'center',
+    alignItems: 'center',
+    zIndex: 9999,
+    elevation: 8,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
+  },
+  logoutButton: {
+    padding: 8,
   },
   loadingContainer: {
     position: 'absolute',

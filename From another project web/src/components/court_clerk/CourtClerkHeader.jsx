@@ -3,30 +3,29 @@
 // Header موحد لجميع صفحات قلم المحكمة
 // ============================================
 
-import React, { useState, useEffect, useRef } from 'react';
-import { useNavigate, useLocation } from 'react-router-dom';
 import {
     Bell,
-    Moon,
-    Sun,
-    Menu,
-    X,
+    Building2,
+    Calendar,
+    ChevronDown,
+    FileText,
+    FolderOpen,
+    Gavel,
     Home,
     Inbox,
-    FileText,
-    Calendar,
-    Scale,
-    Users,
-    Settings,
     LogOut,
-    ChevronDown,
-    Gavel,
-    FolderOpen,
-    Building2
+    Menu,
+    Moon,
+    Scale,
+    Settings,
+    Sun,
+    X
 } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { supabase } from '../../supabaseClient';
 import { getAuthHeaders } from '../../utils/authHelpers';
-import RoleSwitcher from '../RoleSwitcher';
+// RoleSwitcher removed - using fixed role display now
 
 const CourtClerkHeader = ({ title, subtitle }) => {
     const navigate = useNavigate();
@@ -330,9 +329,11 @@ const CourtClerkHeader = ({ title, subtitle }) => {
                         {/* Right Side Actions */}
                         <div className="flex items-center gap-1 sm:gap-2">
 
-                            {/* Role Switcher - Hidden on mobile */}
-                            <div className="hidden lg:block">
-                                <RoleSwitcher />
+                            {/* Fixed Role Badge - Hidden on mobile */}
+                            <div className="hidden md:block">
+                                <div className="px-3 py-1.5 bg-purple-100 dark:bg-purple-900/30 rounded-lg">
+                                    <span className="text-sm font-semibold text-purple-700 dark:text-purple-300">موظف قلم محكمة</span>
+                                </div>
                             </div>
 
                             {/* Dark Mode Toggle */}

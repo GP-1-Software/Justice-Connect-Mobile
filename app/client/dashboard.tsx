@@ -28,7 +28,6 @@ export default function ClientDashboard() {
   const { isDark, toggleTheme, colors } = useTheme();
   const [userData, setUserData] = useState<any>(null);
   const [sidebarVisible, setSidebarVisible] = useState(false);
-  const [roleDropdownVisible, setRoleDropdownVisible] = useState(false);
   const [sidebarAnim] = useState(new Animated.Value(300));
   const [stats, setStats] = useState({
     activeCases: 0,
@@ -45,13 +44,13 @@ export default function ClientDashboard() {
 
   const loadStats = async () => {
     if (!userData?.user_id && !userData?.id) {
-      console.log('❌ [Stats] No user_id or id found in userData:', userData);
+      // console.log('❌ [Stats] No user_id or id found in userData:', userData);
       return;
     }
     
     // استخدام id إذا user_id غير موجود
     const userId = userData?.user_id || userData?.id;
-    console.log('🔍 [Stats] Loading stats for user_id:', userId);
+    // console.log('🔍 [Stats] Loading stats for user_id:', userId);
     
     try {
       // Fetch active cases
@@ -84,7 +83,7 @@ export default function ClientDashboard() {
         .eq('is_read', false);
       
       if (notifError) {
-        console.error('❌ [Stats] Error fetching notifications:', notifError);
+        // console.error('❌ [Stats] Error fetching notifications:', notifError);
       }
 
       setStats({
@@ -94,12 +93,12 @@ export default function ClientDashboard() {
         unreadNotifications: unreadNotifications || 0,
       });
       
-      console.log('📊 [Client Dashboard] Stats loaded:', {
-        activeCases: activeCases || 0,
-        upcomingAppointments: upcomingAppointments || 0,
-        unreadMessages: unreadMessages || 0,
-        unreadNotifications: unreadNotifications || 0,
-      });
+      // console.log('📊 [Client Dashboard] Stats loaded:', {
+      //   activeCases: activeCases || 0,
+      //   upcomingAppointments: upcomingAppointments || 0,
+      //   unreadMessages: unreadMessages || 0,
+      //   unreadNotifications: unreadNotifications || 0,
+      // });
     } catch (error) {
       console.error('Error loading stats:', error);
       setStats({
@@ -132,22 +131,22 @@ export default function ClientDashboard() {
           user.has_admin_role = roles.includes('admin');
           user.has_super_admin_role = roles.includes('super_admin');
           
-          console.log('👤 [Client Dashboard] User Data:', {
-            user_type: user?.user_type,
-            role: user?.role,
-            has_lawyer_account: user?.has_lawyer_account,
-            has_court_clerk_account: user?.has_court_clerk_account,
-            has_admin_role: user?.has_admin_role,
-            has_super_admin_role: user?.has_super_admin_role,
-            all_roles: roles,
-          });
+          // console.log('👤 [Client Dashboard] User Data:', {
+          //   user_type: user?.user_type,
+          //   role: user?.role,
+          //   has_lawyer_account: user?.has_lawyer_account,
+          //   has_court_clerk_account: user?.has_court_clerk_account,
+          //   has_admin_role: user?.has_admin_role,
+          //   has_super_admin_role: user?.has_super_admin_role,
+          //   all_roles: roles,
+          // });
         }
         
         setUserData(user);
-        console.log('✅ [Client Dashboard] User data loaded successfully');
+        // console.log('✅ [Client Dashboard] User data loaded successfully');
       } else {
         // No user data, redirect to login
-        console.log('❌ [Client Dashboard] No user data found, redirecting to login');
+        // console.log('❌ [Client Dashboard] No user data found, redirecting to login');
         router.replace('/login');
       }
     } catch (error) {
@@ -169,12 +168,7 @@ export default function ClientDashboard() {
     setSidebarVisible(!sidebarVisible);
   };
 
-  const toggleRoleDropdown = () => {
-    setRoleDropdownVisible(!roleDropdownVisible);
-  };
-
-  const handleRoleSwitch = (role: string) => {
-    setRoleDropdownVisible(false);
+  const handleRoleSwitch = async (newRole: string) => {
     if (role === 'admin') {
       router.push('/admin/dashboard');
     } else if (role === 'lawyer') {
@@ -204,7 +198,7 @@ export default function ClientDashboard() {
       
       // Real-time subscription للإشعارات
       const userId = userData?.user_id || userData?.id;
-      console.log('🔔 [Dashboard] Setting up real-time notifications subscription for user:', userId);
+      // console.log('🔔 [Dashboard] Setting up real-time notifications subscription for user:', userId);
       
       const notificationsChannel = supabase
         .channel(`notifications-${userId}-client`)
@@ -217,13 +211,13 @@ export default function ClientDashboard() {
             filter: `user_id=eq.${userId}`,
           },
           (payload: any) => {
-            console.log('🔔 [Dashboard] Notification change detected:', payload.eventType);
+            // console.log('🔔 [Dashboard] Notification change detected:', payload.eventType);
             // تحديث الإحصائيات فوراً
             loadStats();
           }
         )
         .subscribe((status) => {
-          console.log('🔔 [Dashboard] Notifications subscription status:', status);
+          // console.log('🔔 [Dashboard] Notifications subscription status:', status);
         });
       
       // Polling كل 3 ثواني كـ backup
@@ -232,7 +226,7 @@ export default function ClientDashboard() {
       }, 3000);
       
       return () => {
-        console.log('🔔 [Dashboard] Cleaning up notifications subscription');
+        // console.log('🔔 [Dashboard] Cleaning up notifications subscription');
         supabase.removeChannel(notificationsChannel);
         clearInterval(interval);
       };
@@ -343,28 +337,14 @@ export default function ClientDashboard() {
           <Ionicons name="menu" size={24} color={colors.text} />
         </TouchableOpacity>
         
-        {/* Role Dropdown - Multi-role support */}
+        {/* Role Badge - Fixed */}
         <View style={styles.headerCenter}>
-          {(userData?.user_type === 'client' && (userData?.has_lawyer_account || userData?.has_court_clerk_account || userData?.has_admin_role || userData?.has_super_admin_role)) || 
-           (userData?.user_type === 'lawyer' && (userData?.has_client_account || userData?.has_court_clerk_account || userData?.has_admin_role || userData?.has_super_admin_role)) ? (
-            <TouchableOpacity 
-              style={styles.roleDropdownButton} 
-              onPress={toggleRoleDropdown}
-            >
-              <Ionicons name="person" size={16} color={colors.text} style={{ marginLeft: 6 }} />
-              <Text style={[styles.roleDropdownText, { color: colors.text }]}>
-                {userData?.user_type === 'client' ? 'حساب عميل' : userData?.user_type === 'lawyer' ? 'حساب محامي' : 'موظف قلم محكمة'}
-              </Text>
-              <Ionicons name="chevron-down" size={16} color={colors.text} style={{ marginRight: 6 }} />
-            </TouchableOpacity>
-          ) : (
-            <View style={styles.roleFixedButton}>
-              <Ionicons name="person" size={16} color={colors.text} style={{ marginLeft: 6 }} />
-              <Text style={[styles.roleDropdownText, { color: colors.text }]}>
-                {userData?.user_type === 'client' ? 'حساب عميل' : userData?.user_type === 'lawyer' ? 'حساب محامي' : 'موظف قلم محكمة'}
-              </Text>
-            </View>
-          )}
+          <View style={styles.roleFixedButton}>
+            <Ionicons name="person" size={16} color={colors.text} style={{ marginLeft: 6 }} />
+            <Text style={[styles.roleDropdownText, { color: colors.text }]}>
+              عميل
+            </Text>
+          </View>
         </View>
 
         <View style={styles.headerRight}>
@@ -391,60 +371,7 @@ export default function ClientDashboard() {
         </View>
       </View>
 
-      {/* Role Dropdown Modal */}
-      {roleDropdownVisible && (
-        <Modal
-          visible={roleDropdownVisible}
-          transparent
-          animationType="fade"
-          onRequestClose={toggleRoleDropdown}
-        >
-          <Pressable style={styles.dropdownOverlay} onPress={toggleRoleDropdown}>
-            <View style={[styles.dropdownMenu, { backgroundColor: colors.card }]}>
-              <TouchableOpacity
-                style={[styles.dropdownItem, userData?.user_type === 'client' && styles.dropdownItemActive]}
-                onPress={() => {
-                  setRoleDropdownVisible(false);
-                }}
-              >
-                <Ionicons 
-                  name={userData?.user_type === 'client' ? 'checkmark' : 'person'} 
-                  size={20} 
-                  color={userData?.user_type === 'client' ? '#10b981' : colors.text} 
-                />
-                <Text style={[styles.dropdownItemText, { color: colors.text }]}>حساب عميل</Text>
-              </TouchableOpacity>
-              {userData?.has_lawyer_account && (
-                <TouchableOpacity
-                  style={styles.dropdownItem}
-                  onPress={() => handleRoleSwitch('lawyer')}
-                >
-                  <Ionicons name="briefcase" size={20} color={colors.text} />
-                  <Text style={[styles.dropdownItemText, { color: colors.text }]}>حساب محامي</Text>
-                </TouchableOpacity>
-              )}
-              {userData?.has_court_clerk_account && (
-                <TouchableOpacity
-                  style={styles.dropdownItem}
-                  onPress={() => handleRoleSwitch('court_clerk')}
-                >
-                  <Ionicons name="document" size={20} color={colors.text} />
-                  <Text style={[styles.dropdownItemText, { color: colors.text }]}>موظف قلم محكمة</Text>
-                </TouchableOpacity>
-              )}
-              {userData?.role === 'admin' && (
-                <TouchableOpacity
-                  style={styles.dropdownItem}
-                  onPress={() => handleRoleSwitch('admin')}
-                >
-                  <Ionicons name="shield" size={20} color={colors.text} />
-                  <Text style={[styles.dropdownItemText, { color: colors.text }]}>مسؤول</Text>
-                </TouchableOpacity>
-              )}
-            </View>
-          </Pressable>
-        </Modal>
-      )}
+
 
       {/* Sidebar */}
       <Modal

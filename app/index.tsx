@@ -22,6 +22,10 @@ export default function Index() {
           setRedirectPath('/client/dashboard');
         } else if (userType === 'lawyer') {
           setRedirectPath('/lawyer/dashboard');
+        } else if (userType === 'admin' || userType === 'super_admin') {
+          setRedirectPath('/admin/dashboard');
+        } else if (userType === 'court_clerk') {
+          setRedirectPath('/court-clerk/dashboard');
         } else {
           setRedirectPath('/home');
         }

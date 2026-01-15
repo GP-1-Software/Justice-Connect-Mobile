@@ -1,8 +1,8 @@
-import React, { useState, useEffect, useRef } from 'react';
+import { ChevronDown, LayoutDashboard, LogIn, LogOut, Menu, Moon, Scale, Settings, Sun, User, UserCircle, X } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Scale, Menu, X, User, LogIn, Moon, Sun, MessageSquare, LogOut, Settings, UserCircle, LayoutDashboard, Briefcase, Calendar as CalendarIcon, ChevronDown } from 'lucide-react';
 import { useTheme } from '../context/ThemeContext';
-import RoleSwitcher from './RoleSwitcher';
+// RoleSwitcher removed - using fixed role display now
 import AdminProfileModal from './admin/AdminProfileModal';
 
 const Navbar = () => {
@@ -22,6 +22,12 @@ const Navbar = () => {
     if (user) {
       setIsLoggedIn(true);
       setUserData(JSON.parse(user));
+    }
+    
+    // Check if running in mobile app
+    const isMobileApp = localStorage.getItem('isMobileApp') === 'true';
+    if (isMobileApp) {
+      console.log('🔵 Navbar: Mobile app mode detected');
     }
   }, []);
 
@@ -80,19 +86,20 @@ const Navbar = () => {
         {/* Dark Mode Toggle - Fixed Far Left Corner */}
         <button
           onClick={toggleDarkMode}
-          className="fixed left-4 top-4 p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 transition z-[60] bg-white dark:bg-gray-800 shadow-md md:inline-block hidden"
+          className="fixed left-4 top-4 p-2.5 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 transition z-[9999] bg-white dark:bg-gray-800 shadow-lg border border-gray-200 dark:border-gray-700 md:inline-block hidden"
           aria-label="Toggle dark mode"
         >
           {darkMode ? <Sun className="h-5 w-5 text-yellow-500" /> : <Moon className="h-5 w-5 text-gray-700 dark:text-gray-300" />}
         </button>
 
-        {/* Mobile Dark Mode Toggle - Inside Navbar for Better Spacing */}
+        {/* Mobile Dark Mode Toggle - Visible and Prominent */}
         <button
           onClick={toggleDarkMode}
-          className="md:hidden fixed left-3 top-3.5 p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 transition z-[60] bg-white dark:bg-gray-800 shadow-md"
+          className="md:hidden fixed left-3 top-3.5 p-2.5 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 transition z-[9999] bg-white dark:bg-gray-800 shadow-lg border border-gray-200 dark:border-gray-700"
           aria-label="Toggle dark mode"
+          style={{ touchAction: 'manipulation' }}
         >
-          {darkMode ? <Sun className="h-4 w-4 text-yellow-500" /> : <Moon className="h-4 w-4 text-gray-700 dark:text-gray-300" />}
+          {darkMode ? <Sun className="h-5 w-5 text-yellow-500" /> : <Moon className="h-5 w-5 text-gray-700 dark:text-gray-300" />}
         </button>
 
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -115,7 +122,17 @@ const Navbar = () => {
 
             {/* CTA Buttons / User Menu */}
             <div className="hidden md:flex items-center space-x-4 space-x-reverse">
-              {isLoggedIn && <RoleSwitcher />}
+              {isLoggedIn && (
+                <div className="px-3 py-1.5 bg-blue-100 dark:bg-blue-900/30 rounded-lg">
+                  <span className="text-sm font-semibold text-blue-700 dark:text-blue-300">
+                    {user?.user_type === 'lawyer' ? 'محامي' : 
+                     user?.user_type === 'client' ? 'عميل' :
+                     user?.user_type === 'admin' ? 'مسؤول' :
+                     user?.user_type === 'super_admin' ? 'مسؤول عام' :
+                     user?.user_type === 'court_clerk' ? 'موظف قلم محكمة' : 'مستخدم'}
+                  </span>
+                </div>
+              )}
               {isLoggedIn ? (
                 <div className="relative" ref={userMenuRef}>
                   <button
@@ -289,9 +306,17 @@ const Navbar = () => {
                         <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">{userData?.email}</p>
                       </div>
 
-                      {/* Role Switcher in Mobile Menu */}
-                      <div className="px-2 py-2 border-b border-gray-200 dark:border-gray-700">
-                        <RoleSwitcher />
+                      {/* Role Badge in Mobile Menu */}
+                      <div className="px-4 py-3 border-b border-gray-200 dark:border-gray-700">
+                        <div className="inline-flex px-4 py-2 bg-blue-100 dark:bg-blue-900/30 rounded-lg">
+                          <span className="text-sm font-semibold text-blue-700 dark:text-blue-300">
+                            {userData?.user_type === 'lawyer' ? 'محامي' : 
+                             userData?.user_type === 'client' ? 'عميل' :
+                             userData?.user_type === 'admin' ? 'مسؤول' :
+                             userData?.user_type === 'super_admin' ? 'مسؤول عام' :
+                             userData?.user_type === 'court_clerk' ? 'موظف قلم محكمة' : 'مستخدم'}
+                          </span>
+                        </div>
                       </div>
 
                       {/* Admin Dashboard */}

@@ -258,41 +258,58 @@ export const getCasesStatusData = async () => {
  */
 export const getTopLawyers = async () => {
   try {
-    // Get all cases with lawyer info
-    const { data: cases, error } = await supabase
+    // Get all cases with assigned_lawyer_id
+    const { data: cases, error: casesError } = await supabase
       .from('cases')
-      .select(`
-        lawyer_id,
-        lawyers (
-          first_name,
-          last_name,
-          specialization
-        )
-      `);
+      .select('assigned_lawyer_id')
+      .not('assigned_lawyer_id', 'is', null);
 
-    if (error) throw error;
+    if (casesError) {
+      console.warn('Error fetching cases:', casesError);
+      throw casesError;
+    }
 
     // Count cases per lawyer
-    const lawyerCases = {};
-    
+    const lawyerCounts = {};
     cases?.forEach(caseItem => {
-      if (caseItem.lawyer_id && caseItem.lawyers) {
-        const lawyerId = caseItem.lawyer_id;
-        if (!lawyerCases[lawyerId]) {
-          lawyerCases[lawyerId] = {
-            name: `${caseItem.lawyers.first_name} ${caseItem.lawyers.last_name}`,
-            specialization: caseItem.lawyers.specialization,
-            cases: 0,
-          };
-        }
-        lawyerCases[lawyerId].cases += 1;
+      const lawyerId = caseItem.assigned_lawyer_id;
+      if (lawyerId) {
+        lawyerCounts[lawyerId] = (lawyerCounts[lawyerId] || 0) + 1;
       }
     });
 
-    // Convert to array and sort
-    const chartData = Object.values(lawyerCases)
-      .sort((a, b) => b.cases - a.cases)
-      .slice(0, 10); // Top 10 lawyers
+    // Get lawyer details for top lawyers
+    const topLawyerIds = Object.entries(lawyerCounts)
+      .sort(([, a], [, b]) => b - a)
+      .slice(0, 10)
+      .map(([id]) => parseInt(id));
+
+    if (topLawyerIds.length === 0) {
+      return {
+        success: true,
+        data: [],
+      };
+    }
+
+    const { data: lawyers, error: lawyersError } = await supabase
+      .from('lawyers')
+      .select('lawyer_id, first_name, last_name, specialization')
+      .in('lawyer_id', topLawyerIds);
+
+    if (lawyersError) {
+      console.warn('Error fetching lawyers:', lawyersError);
+      throw lawyersError;
+    }
+
+    // Combine data
+    const chartData = lawyers?.map(lawyer => ({
+      name: `${lawyer.first_name} ${lawyer.last_name}`,
+      specialization: lawyer.specialization,
+      cases: lawyerCounts[lawyer.lawyer_id] || 0,
+    })) || [];
+
+    // Sort by case count
+    chartData.sort((a, b) => b.cases - a.cases);
 
     return {
       success: true,
@@ -302,7 +319,7 @@ export const getTopLawyers = async () => {
     console.error('Error fetching top lawyers:', error);
     return {
       success: false,
-      error: error.message,
+      error: error.message || 'Unknown error',
     };
   }
 };

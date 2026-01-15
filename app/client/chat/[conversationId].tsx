@@ -43,7 +43,7 @@ const getConversationMessages = async (conversationId: string, userId?: number, 
         // Check if this user has deleted this message
         return !deletedFor.includes(userKey);
       });
-      console.log(`Filtered messages: ${data.messages?.length || 0} -> ${messages.length}`);
+      // console.log(`Filtered messages: ${data.messages?.length || 0} -> ${messages.length}`);
     }
     
     return messages;
@@ -111,7 +111,7 @@ export default function ChatScreen() {
   });
 
   useEffect(() => {
-    console.log('Fonts loaded:', fontsLoaded);
+    // console.log('Fonts loaded:', fontsLoaded);
   }, [fontsLoaded]);
 
   useEffect(() => {
@@ -141,7 +141,7 @@ export default function ChatScreen() {
         console.log('Check block response:', response.status);
         if (response.ok) {
           const result = await response.json();
-          console.log('Block status result:', result);
+          // console.log('Block status result:', result);
           setIsBlocked(result.isBlocked);
           setBlockedByMe(result.blockedByMe);
         }
@@ -157,7 +157,7 @@ export default function ChatScreen() {
   useEffect(() => {
     if (!userData || !receiverInfo) return;
 
-    console.log('Setting up block status real-time subscription');
+    // console.log('Setting up block status real-time subscription');
 
     const blockChannel = supabase
       .channel(`block-status-user-${userData.user_id}-client`)
@@ -169,7 +169,7 @@ export default function ChatScreen() {
           table: 'blocked_users',
         },
         async (payload: any) => {
-          console.log('Block table changed:', payload);
+          // console.log('Block table changed:', payload);
           
           const record = payload.new || payload.old || {};
           const involvesCurrentUser = 
@@ -184,7 +184,7 @@ export default function ChatScreen() {
               );
               if (response.ok) {
                 const result = await response.json();
-                console.log('Updated block status:', result);
+                // console.log('Updated block status:', result);
                 setIsBlocked(result.isBlocked);
                 setBlockedByMe(result.blockedByMe);
               }
@@ -197,7 +197,7 @@ export default function ChatScreen() {
       .subscribe();
 
     return () => {
-      console.log('Cleaning up block status subscription');
+      // console.log('Cleaning up block status subscription');
       supabase.removeChannel(blockChannel);
     };
   }, [userData, receiverInfo]);
@@ -428,7 +428,7 @@ export default function ChatScreen() {
                 if (!receiverInfo) return;
                 try {
                   if (blockedByMe) {
-                    console.log('Unblocking user:', receiverInfo);
+                    // console.log('Unblocking user:', receiverInfo);
                     const response = await fetch(`${API_BASE_URL}/api/messages/unblock`, {
                       method: 'POST',
                       headers: { 'Content-Type': 'application/json' },
@@ -439,15 +439,15 @@ export default function ChatScreen() {
                         blocked_type: receiverInfo.type,
                       }),
                     });
-                    console.log('Unblock response:', response.status);
+                    // console.log('Unblock response:', response.status);
                     if (response.ok) {
                       const result = await response.json();
-                      console.log('Unblock result:', result);
+                      // console.log('Unblock result:', result);
                       setIsBlocked(false);
                       setBlockedByMe(false);
                     }
                   } else {
-                    console.log('Blocking user:', receiverInfo);
+                    // console.log('Blocking user:', receiverInfo);
                     const response = await fetch(`${API_BASE_URL}/api/messages/block`, {
                       method: 'POST',
                       headers: { 'Content-Type': 'application/json' },
@@ -458,10 +458,10 @@ export default function ChatScreen() {
                         blocked_type: receiverInfo.type,
                       }),
                     });
-                    console.log('Block response:', response.status);
+                    // console.log('Block response:', response.status);
                     if (response.ok) {
                       const result = await response.json();
-                      console.log('Block result:', result);
+                      // console.log('Block result:', result);
                       setIsBlocked(true);
                       setBlockedByMe(true);
                     }
@@ -525,10 +525,10 @@ export default function ChatScreen() {
                         user_type: 'client',
                       }),
                     });
-                    console.log('Delete response:', response.status);
+                    // console.log('Delete response:', response.status);
                     if (response.ok) {
                       const result = await response.json();
-                      console.log('Delete result:', result);
+                      // console.log('Delete result:', result);
                       setShowDeleteModal(false);
                       // Navigate back immediately - the messages screen will reload
                       router.replace('/client/messages');

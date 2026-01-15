@@ -50,9 +50,29 @@ export default function LoginScreen() {
   }
 
   const handleLoginSuccess = async (user: any, role: string) => {
-    const userData = role === 'admin' || role === 'super_admin'
-      ? { ...user, role: role, user_type: role }
-      : { ...user, user_type: role };
+    console.log('📝 [handleLoginSuccess] Starting with role:', role);
+    console.log('📝 [handleLoginSuccess] User data:', user);
+    
+    // CRITICAL: For admin/super_admin, preserve the actual role from database
+    let actualRole = role;
+    if ((role === 'admin' || role === 'super_admin') && user.role) {
+      actualRole = user.role; // Use the role from database (super_admin if they are super_admin)
+    }
+
+    // IMPORTANT: Ensure role is set in userData for proper dashboard access
+    const userData = {
+      ...user,
+      user_type: actualRole,
+      role: actualRole // Always set role, not just for admin
+    };
+
+    console.log('💾 Saving user data:', {
+      role: userData.role,
+      user_type: userData.user_type,
+      admin_id: user.admin_id,
+      lawyer_id: user.lawyer_id,
+      name: user.first_name
+    });
 
     await AsyncStorage.setItem('user', JSON.stringify(userData));
 
@@ -67,7 +87,9 @@ export default function LoginScreen() {
       message = 'مرحباً بك! تم تسجيل الدخول كمحامي بنجاح ⚖️';
       icon = 'briefcase';
     } else if (role === 'admin' || role === 'super_admin') {
-      message = 'مرحباً بك! تم تسجيل الدخول كمسؤول بنجاح 🛡️';
+      message = actualRole === 'super_admin' 
+        ? 'مرحباً بك! تم تسجيل الدخول كمسؤول عام بنجاح 👑'
+        : 'مرحباً بك! تم تسجيل الدخول كمسؤول بنجاح 🛡️';
       icon = 'shield-checkmark';
     } else if (role === 'court_clerk') {
       message = 'مرحباً بك! تم تسجيل الدخول كموظف قلم محكمة بنجاح 📋';
@@ -83,19 +105,78 @@ export default function LoginScreen() {
 
     // Navigate after showing message
     setTimeout(() => {
+      console.log('🚀 [Navigation] Redirecting to dashboard for role:', role);
       if (role === 'client') {
+        console.log('→ Going to /client/dashboard');
         router.replace('/client/dashboard');
       } else if (role === 'lawyer') {
+        console.log('→ Going to /lawyer/dashboard');
         router.replace('/lawyer/dashboard');
+      } else if (role === 'admin' || role === 'super_admin') {
+        console.log('→ Going to /admin/dashboard');
+        router.replace('/admin/dashboard');
+      } else if (role === 'court_clerk') {
+        console.log('→ Going to /court-clerk/dashboard');
+        router.replace('/court-clerk/dashboard');
       } else {
+        console.log('→ Going to /(tabs)');
         router.replace('/(tabs)');
       }
     }, 2000);
   };
 
-  const handleRoleSelect = (role: string) => {
-    if (tempUserData) {
-      handleLoginSuccess(tempUserData, role);
+  const handleRoleSelect = async (role: string) => {
+    if (!tempUserData) return;
+    
+    console.log('🔍 [Login] Role selected:', role);
+    console.log('🔍 [Login] Temp user data:', tempUserData);
+    
+    // CRITICAL: Fetch user data from the correct table based on selected role
+    // This ensures we get admin_id if selecting admin role, lawyer_id if selecting lawyer role, etc.
+    try {
+      setLoading(true);
+      const cleanIdNumber = formData.idNumber.replace(/[\s-]/g, '');
+      
+      // Determine which table to query based on selected role
+      let endpoint = '';
+      if (role === 'admin' || role === 'super_admin') {
+        endpoint = `${API_BASE_URL}/api/auth/get-user-by-role`;
+      } else if (role === 'lawyer') {
+        endpoint = `${API_BASE_URL}/api/auth/get-user-by-role`;
+      } else if (role === 'client') {
+        endpoint = `${API_BASE_URL}/api/auth/get-user-by-role`;
+      } else if (role === 'court_clerk') {
+        endpoint = `${API_BASE_URL}/api/auth/get-user-by-role`;
+      }
+      
+      if (endpoint) {
+        const response = await fetch(endpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            id_number: cleanIdNumber,
+            role: role
+          })
+        });
+        
+        const data = await response.json();
+        console.log('✅ [RoleSelect] Fetched user data for role:', role, data);
+        
+        if (response.ok && data.user) {
+          await handleLoginSuccess(data.user, role);
+        } else {
+          setLoginError('فشل في جلب بيانات المستخدم للدور المحدد');
+        }
+      } else {
+        // Fallback to temp data if no endpoint
+        await handleLoginSuccess(tempUserData, role);
+      }
+      
+    } catch (error) {
+      console.error('Role select error:', error);
+      setLoginError('حدث خطأ أثناء تحديد الدور');
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -119,6 +200,11 @@ export default function LoginScreen() {
     setLoginError('');
 
     try {
+      // امسح كل البيانات القديمة قبل تسجيل الدخول الجديد
+      console.log('🗑️ [Login] Clearing old AsyncStorage data...');
+      await AsyncStorage.clear();
+      console.log('✅ [Login] AsyncStorage cleared successfully');
+      
       const cleanIdNumber = formData.idNumber.replace(/[\s-]/g, '');
 
       const response = await fetch(`${API_BASE_URL}/api/auth/login`, {
@@ -136,6 +222,11 @@ export default function LoginScreen() {
         setLoginError(data.error || 'فشل تسجيل الدخول');
         return;
       }
+
+      console.log('✅ [Login] API Response:', data);
+      console.log('✅ [Login] User from API:', data.user);
+      console.log('✅ [Login] Role from API:', data.user.role);
+      console.log('✅ [Login] Available roles:', data.roles);
 
       if (data.roles && data.roles.length > 1) {
         setAvailableRoles(data.roles);

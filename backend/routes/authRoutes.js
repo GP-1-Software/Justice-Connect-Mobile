@@ -1,5 +1,5 @@
-import express from "express";
 import { createClient } from "@supabase/supabase-js";
+import express from "express";
 import { sendLoginNotification } from '../services/emailService.js';
 
 const router = express.Router();
@@ -55,6 +55,8 @@ router.post("/login", async (req, res) => {
                 .eq("password_hash", password)
                 .single();
 
+            console.log(`🔍 [Login] Checking ${table} for role ${r.role}:`, data ? '✅ Found' : '❌ Not found');
+
             if (data && !error) {
                 user = data;
                 validRole = r.role;
@@ -79,14 +81,49 @@ router.post("/login", async (req, res) => {
         // For admins, use the actual role from admins table (could be 'admin' or 'super_admin')
         const actualRole = (validRole === 'admin' && user.role) ? user.role : validRole;
 
+        console.log('🔍 [Login API] Valid Role:', validRole);
+        console.log('🔍 [Login API] User Role from DB:', user.role);
+        console.log('🔍 [Login API] Actual Role:', actualRole);
+
+        // CRITICAL: Check if user exists in admins table SEPARATELY
+        // This is needed because user data might have been fetched from lawyers/users table first
+        const { data: adminCheck } = await supabase
+            .from('admins')
+            .select('admin_id, role')
+            .eq('id_number', cleanIdNumber)
+            .single();
+
+        console.log('🔍 [Login API] Admin Check Result:', adminCheck);
+
+        // IMPORTANT: Filter out 'admin' role if user is not actually in admins table
+        // This prevents lawyers/clients from accessing admin dashboard even if they have 'admin' in user_roles
+        const filteredRoles = roles
+            .filter(r => {
+                // If role is 'admin', only include it if user exists in admins table
+                if (r.role === 'admin' || r.role === 'super_admin') {
+                    return adminCheck !== null; // Use separate admin check, not user.admin_id
+                }
+                return true; // Keep all other roles
+            })
+            .map(r => {
+                // If role is 'admin', check if user is actually super_admin
+                if (r.role === 'admin' && adminCheck?.role === 'super_admin') {
+                    return 'super_admin';
+                }
+                return r.role;
+            });
+
+        console.log('🔍 [Login API] Filtered Roles:', filteredRoles);
+        console.log('🔍 [Login API] User has admin_id?', adminCheck !== null);
+
         // Note: Email notification is sent from frontend after role selection
 
         res.json({
             success: true,
-            roles: roles.map(r => r.role),
+            roles: filteredRoles,
             user: {
                 ...user,
-                user_type: validRole, // The role that matched credentials
+                user_type: actualRole, // Use actual role (super_admin if they are super_admin)
                 role: actualRole // Actual role (super_admin or admin)
             }
         });
@@ -115,6 +152,64 @@ router.post("/send-login-email", async (req, res) => {
 
     } catch (error) {
         console.error("Send login email error:", error);
+        res.status(500).json({ error: error.message });
+    }
+});
+
+// Get user data by specific role (used when user selects a role)
+router.post("/get-user-by-role", async (req, res) => {
+    try {
+        const { id_number, role } = req.body;
+
+        if (!id_number || !role) {
+            return res.status(400).json({ error: "Missing id_number or role" });
+        }
+
+        const cleanIdNumber = id_number.replace(/[\s-]/g, '');
+
+        // Determine table based on role
+        let table = 'users';
+        if (role === 'lawyer') table = 'lawyers';
+        if (role === 'admin' || role === 'super_admin') table = 'admins';
+        if (role === 'court_clerk') table = 'users';
+
+        console.log(`🔍 [GetUserByRole] Fetching from ${table} for role ${role}`);
+
+        // Fetch user data from the correct table
+        const { data: userData, error } = await supabase
+            .from(table)
+            .select("*")
+            .eq("id_number", cleanIdNumber)
+            .single();
+
+        if (error || !userData) {
+            console.error(`❌ [GetUserByRole] User not found in ${table}:`, error);
+            return res.status(404).json({ error: "User not found for this role" });
+        }
+
+        console.log(`✅ [GetUserByRole] Found user in ${table}:`, {
+            admin_id: userData.admin_id,
+            lawyer_id: userData.lawyer_id,
+            user_id: userData.user_id,
+            role: userData.role
+        });
+
+        // For admins, use actual role from admins table
+        const actualRole = (role === 'admin' || role === 'super_admin') && userData.role 
+            ? userData.role 
+            : role;
+
+        res.json({
+            success: true,
+            user: {
+                ...userData,
+                user_type: actualRole,
+                role: actualRole
+            }
+        });
+
+    } catch (error) {
+        console.error("Get user by role error:", error);
         res.status(500).json({ error: error.message });
     }
 });

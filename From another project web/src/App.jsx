@@ -1,33 +1,60 @@
 import React from 'react';
-import { Routes, Route } from 'react-router-dom';
 import { Toaster } from 'react-hot-toast';
-import HomePage from './pages/HomePage';
-import Signup from './pages/Signup';
-import Login from './pages/Login';
-import AdminVerification from './pages/AdminVerification';
-import PendingVerification from './pages/PendingVerification';
-import AdminDashboard from './pages/AdminDashboard';
-import AdminCasesManagement from './pages/AdminCasesManagement';
-import DeletionRequests from './pages/admin/DeletionRequests';
-import SystemAI from './pages/admin/SystemAI';
+import { Route, Routes } from 'react-router-dom';
+import BanListener from './components/BanListener';
+import { ClientAuthProvider } from './hooks/useClientAuth.jsx';
+import { LawyerAuthProvider } from './hooks/useLawyerAuth.jsx';
 import Analytics from './pages/admin/Analytics';
-import CasesManagement from './pages/admin/CasesManagement';
 import AppointmentsManagement from './pages/admin/AppointmentsManagement';
+import CasesManagement from './pages/admin/CasesManagement';
+import DeletionRequests from './pages/admin/DeletionRequests';
 import PaymentsManagement from './pages/admin/PaymentsManagement';
-import SupportTickets from './pages/SupportTickets';
+import SystemAI from './pages/admin/SystemAI';
+import AdminCasesManagement from './pages/AdminCasesManagement';
+import AdminDashboard from './pages/AdminDashboard';
+import AdminVerification from './pages/AdminVerification';
+import HomePage from './pages/HomePage';
 import LegislationPage from './pages/LegislationPage';
-import LawyerRoutes from './routes/lawyerRoutes';
+import Login from './pages/Login';
+import PendingVerification from './pages/PendingVerification';
+import Signup from './pages/Signup';
+import SupportTickets from './pages/SupportTickets';
 import ClientRoutes from './routes/clientRoutes';
 import CourtClerkRoutes from './routes/courtClerkRoutes';
-import { LawyerAuthProvider } from './hooks/useLawyerAuth.jsx';
-import { ClientAuthProvider } from './hooks/useClientAuth.jsx';
-import BanListener from './components/BanListener';
+import LawyerRoutes from './routes/lawyerRoutes';
 
 
 // Import ThemeProvider
 import { ThemeProvider } from './context/ThemeContext';
 
 function App() {
+  // Check if running in mobile app
+  React.useEffect(() => {
+    const urlParams = new URLSearchParams(window.location.search);
+    const isMobile = urlParams.get('mobile') === 'true';
+    
+    if (isMobile) {
+      document.body.classList.add('mobile-app');
+      console.log('🔵 Mobile app mode enabled');
+      
+      // Add mobile-specific meta tags
+      const viewport = document.querySelector('meta[name="viewport"]');
+      if (viewport) {
+        viewport.setAttribute('content', 'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no');
+      }
+      
+      // Disable pull-to-refresh
+      document.body.style.overscrollBehavior = 'none';
+    }
+    
+    // Apply theme from localStorage if available
+    const theme = localStorage.getItem('theme');
+    if (theme === 'dark') {
+      document.documentElement.classList.add('dark');
+      document.body.classList.add('dark');
+    }
+  }, []);
+
   return (
     <ThemeProvider>
       {/* Provide both auth contexts so nested routes can consume without error */}

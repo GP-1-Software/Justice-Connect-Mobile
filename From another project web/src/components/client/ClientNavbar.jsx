@@ -1,22 +1,18 @@
-import React, { useState, useRef, useEffect } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
 import {
-  Scale,
-  Menu,
-  X,
-  Bell,
-  User,
-  LogOut,
-  Settings,
-  Search,
-  MessageSquare,
-  Sun,
-  Moon
+    LogOut,
+    Menu,
+    Moon,
+    Scale,
+    Settings,
+    Sun,
+    User
 } from 'lucide-react';
-import NotificationBell from '../notifications/NotificationBell';
-import { useClientAuth } from '../../hooks/useClientAuth';
+import { useEffect, useRef, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import { useTheme } from '../../context/ThemeContext';
-import RoleSwitcher from '../RoleSwitcher';
+import { useClientAuth } from '../../hooks/useClientAuth';
+import NotificationBell from '../notifications/NotificationBell';
+// RoleSwitcher removed - using fixed role display now
 
 const ClientNavbar = ({ onMenuClick }) => {
   const { userProfile, signOut } = useClientAuth();
@@ -67,8 +63,10 @@ const ClientNavbar = ({ onMenuClick }) => {
 
           {/* Right Side Actions */}
           <div className="flex items-center space-x-4 space-x-reverse">
-            {/* Role Switcher */}
-            <RoleSwitcher />
+            {/* Fixed Role Badge */}
+            <div className="px-3 py-1.5 bg-green-100 dark:bg-green-900/30 rounded-lg">
+              <span className="text-sm font-semibold text-green-700 dark:text-green-300">عميل</span>
+            </div>
 
             {/* Dark Mode Toggle */}
             <button

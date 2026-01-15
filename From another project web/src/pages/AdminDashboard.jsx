@@ -1,12 +1,12 @@
-import React, { useState, useEffect } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
-import { supabase } from '../supabaseClient';
-import Navbar from '../components/Navbar';
-import { Users, CheckCircle, XCircle, Clock, Mail, Phone, MapPin, CreditCard, User, Briefcase, AlertCircle, Shield, Crown, ArrowUp, Trash2, BarChart3, MessageSquare, FileText, Calendar, UserPlus, Scale, Building2, Plus, Edit, X, Search } from 'lucide-react';
-import { getPendingDeletionRequests, updateDeletionRequestStatus } from '../services/deletionRequestApi';
-import { getAllTicketsForAdmin, updateTicketStatus, addReplyToTicket } from '../services/supportApi';
-import { notifyDeletionRequestApproved, notifyDeletionRequestRejected } from '../services/notificationService';
+import { AlertCircle, ArrowUp, BarChart3, Briefcase, Building2, Calendar, CheckCircle, Clock, CreditCard, Crown, Edit, FileText, Mail, MapPin, MessageSquare, Phone, Plus, Scale, Search, Shield, Trash2, User, UserPlus, Users, X, XCircle } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { toast } from 'react-hot-toast';
+import { Link, useNavigate } from 'react-router-dom';
+import Navbar from '../components/Navbar';
+import { getPendingDeletionRequests, updateDeletionRequestStatus } from '../services/deletionRequestApi';
+import { notifyDeletionRequestApproved, notifyDeletionRequestRejected } from '../services/notificationService';
+import { addReplyToTicket, getAllTicketsForAdmin } from '../services/supportApi';
+import { supabase } from '../supabaseClient';
 
 const AdminDashboard = () => {
   const navigate = useNavigate();
@@ -53,6 +53,9 @@ const AdminDashboard = () => {
 
   // Search State
   const [searchQuery, setSearchQuery] = useState('');
+  
+  // Admin Profile Modal State
+  const [showAdminProfileModal, setShowAdminProfileModal] = useState(false);
 
   const handleAssignRole = async (e) => {
     e.preventDefault();
@@ -95,15 +98,30 @@ const AdminDashboard = () => {
     }
 
     const userData = JSON.parse(user);
+    console.log('🔍 [AdminDashboard] User data from localStorage:', userData);
+    console.log('🔍 [AdminDashboard] Role:', userData.role);
+    console.log('🔍 [AdminDashboard] User Type:', userData.user_type);
+    console.log('🔍 [AdminDashboard] Admin ID:', userData.admin_id);
+    console.log('🔍 [AdminDashboard] Lawyer ID:', userData.lawyer_id);
+    
+    // CRITICAL: Check both role AND admin_id to prevent lawyers from accessing admin dashboard
     if (!userData.role || (userData.role !== 'admin' && userData.role !== 'super_admin')) {
       alert('ليس لديك صلاحية للوصول إلى هذه الصفحة');
       navigate('/');
       return;
     }
 
+    // Verify user actually has admin_id (exists in admins table)
+    if (!userData.admin_id) {
+      console.error('❌ [AdminDashboard] User has admin role but no admin_id!');
+      alert('ليس لديك صلاحية للوصول إلى هذه الصفحة');
+      navigate('/');
+      return;
+    }
+
     setCurrentAdmin(userData);
-    console.log('🔍 Current Admin:', userData); // Debug
-    console.log('🔍 Admin Role:', userData.role); // Debug
+    console.log('✅ [AdminDashboard] Current Admin set:', userData);
+    console.log('✅ [AdminDashboard] Is Super Admin?', userData.role === 'super_admin');
     fetchData();
 
     // Fetch deletion requests if on that tab
@@ -1051,6 +1069,19 @@ const AdminDashboard = () => {
         </div>
       )}
       <Navbar />
+      
+      {/* Fixed Profile Button - More visible position */}
+      {currentAdmin && (
+        <button
+          onClick={() => setShowAdminProfileModal(true)}
+          className="fixed bottom-6 left-6 z-[9999] bg-gradient-to-r from-blue-600 to-purple-600 text-white p-4 rounded-full shadow-2xl hover:shadow-blue-500/50 hover:scale-110 transition-all duration-300 flex items-center justify-center animate-pulse"
+          title="الملف الشخصي"
+          style={{ boxShadow: '0 0 30px rgba(59, 130, 246, 0.5)' }}
+        >
+          <User className="h-6 w-6" />
+        </button>
+      )}
+      
       <div className="h-[calc(100vh-4rem)] mt-16 overflow-y-auto overflow-x-hidden scrollbar-thin scrollbar-thumb-gray-300 dark:scrollbar-thumb-gray-600 scrollbar-track-transparent bg-gradient-to-br from-blue-50 via-white to-cyan-50 dark:from-gray-900 dark:via-gray-800 dark:to-gray-900 px-3 sm:px-4 lg:px-6 py-4 sm:py-8 lg:py-12 transition-colors duration-300">
         <div className="max-w-7xl mx-auto">
           {/* Header */}
@@ -1064,10 +1095,15 @@ const AdminDashboard = () => {
               </p>
             </div>
             {/* Only show for super_admin */}
-            {currentAdmin?.role === 'super_admin' && (
+            {console.log('🔍 [AdminDashboard Render] currentAdmin:', currentAdmin)}
+            {console.log('🔍 [AdminDashboard Render] currentAdmin.role:', currentAdmin?.role)}
+            {console.log('🔍 [AdminDashboard Render] Is super_admin?', currentAdmin?.role === 'super_admin')}
+            {/* Show for both admin and super_admin to debug visibility */}
+            {(currentAdmin?.role === 'super_admin' || currentAdmin?.role === 'admin') && (
               <button
                 onClick={() => setShowAssignRoleModal(true)}
                 className="flex items-center justify-center gap-2 px-4 sm:px-6 py-2.5 sm:py-3 bg-gradient-to-r from-blue-600 to-cyan-500 text-white rounded-xl hover:shadow-lg transition transform hover:scale-105 font-bold text-sm sm:text-base"
+                style={{ minHeight: '44px', minWidth: '120px' }}
               >
                 <UserPlus className="h-4 w-4 sm:h-5 sm:w-5" />
                 <span className="hidden sm:inline">تعيين دور جديد</span>
@@ -2080,6 +2116,128 @@ const AdminDashboard = () => {
       {showAddClerkModal && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
           <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-2xl max-w-md w-full p-6">
+
+      {/* Admin Profile Modal */}
+      {showAdminProfileModal && currentAdmin && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+          <div className="bg-gradient-to-br from-blue-600 to-purple-700 rounded-2xl shadow-2xl max-w-md w-full overflow-hidden">
+            {/* Header with Close Button */}
+            <div className="relative p-6 pb-0">
+              <button
+                onClick={() => setShowAdminProfileModal(false)}
+                className="absolute top-4 left-4 text-white/80 hover:text-white transition"
+              >
+                <X className="h-6 w-6" />
+              </button>
+              <h2 className="text-2xl font-bold text-white text-center mb-2">الملف الشخصي</h2>
+              <p className="text-blue-100 text-center text-sm">معلومات حساب المسؤول</p>
+            </div>
+
+            {/* Profile Avatar */}
+            <div className="flex justify-center py-6">
+              <div className="w-24 h-24 bg-blue-400 rounded-full flex items-center justify-center shadow-xl">
+                <User className="h-12 w-12 text-white" />
+              </div>
+            </div>
+
+            {/* Admin Name and Badge */}
+            <div className="text-center px-6 pb-4">
+              <h3 className="text-2xl font-bold text-white mb-2">
+                {currentAdmin.first_name} {currentAdmin.last_name}
+              </h3>
+              {currentAdmin.role === 'super_admin' && (
+                <div className="inline-flex items-center gap-2 px-4 py-1 bg-yellow-400 rounded-full">
+                  <Crown className="h-4 w-4 text-yellow-900" />
+                  <span className="text-sm font-bold text-yellow-900">Super Admin</span>
+                </div>
+              )}
+              {currentAdmin.role === 'admin' && (
+                <div className="inline-flex items-center gap-2 px-4 py-1 bg-blue-400 rounded-full">
+                  <Shield className="h-4 w-4 text-blue-900" />
+                  <span className="text-sm font-bold text-blue-900">مسؤول</span>
+                </div>
+              )}
+            </div>
+
+            {/* Admin Info */}
+            <div className="bg-white dark:bg-gray-800 rounded-t-3xl p-6 space-y-4 mt-4">
+              <h4 className="text-lg font-bold text-gray-900 dark:text-white mb-4 flex items-center gap-2">
+                <User className="h-5 w-5 text-blue-600" />
+                المعلومات الشخصية
+              </h4>
+
+              <div className="space-y-3">
+                <div className="flex items-center gap-3 p-3 bg-gray-50 dark:bg-gray-700 rounded-xl">
+                  <div className="p-2 bg-green-100 dark:bg-green-900/30 rounded-lg">
+                    <Mail className="h-5 w-5 text-green-600 dark:text-green-400" />
+                  </div>
+                  <div className="flex-1">
+                    <p className="text-xs text-gray-500 dark:text-gray-400">البريد الإلكتروني</p>
+                    <p className="font-semibold text-gray-900 dark:text-white text-sm">
+                      {currentAdmin.email}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-3 p-3 bg-gray-50 dark:bg-gray-700 rounded-xl">
+                  <div className="p-2 bg-purple-100 dark:bg-purple-900/30 rounded-lg">
+                    <Phone className="h-5 w-5 text-purple-600 dark:text-purple-400" />
+                  </div>
+                  <div className="flex-1">
+                    <p className="text-xs text-gray-500 dark:text-gray-400">رقم الهاتف</p>
+                    <p className="font-semibold text-gray-900 dark:text-white text-sm">
+                      {currentAdmin.phone}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-3 p-3 bg-gray-50 dark:bg-gray-700 rounded-xl">
+                  <div className="p-2 bg-orange-100 dark:bg-orange-900/30 rounded-lg">
+                    <MapPin className="h-5 w-5 text-orange-600 dark:text-orange-400" />
+                  </div>
+                  <div className="flex-1">
+                    <p className="text-xs text-gray-500 dark:text-gray-400">المدينة</p>
+                    <p className="font-semibold text-gray-900 dark:text-white text-sm">
+                      {currentAdmin.city}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-3 p-3 bg-gray-50 dark:bg-gray-700 rounded-xl">
+                  <div className="p-2 bg-gray-100 dark:bg-gray-600 rounded-lg">
+                    <CreditCard className="h-5 w-5 text-gray-600 dark:text-gray-300" />
+                  </div>
+                  <div className="flex-1">
+                    <p className="text-xs text-gray-500 dark:text-gray-400">رقم الهوية</p>
+                    <p className="font-semibold text-gray-900 dark:text-white text-sm">
+                      {currentAdmin.id_number}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-3 p-3 bg-gray-50 dark:bg-gray-700 rounded-xl">
+                  <div className="p-2 bg-blue-100 dark:bg-blue-900/30 rounded-lg">
+                    <Calendar className="h-5 w-5 text-blue-600 dark:text-blue-400" />
+                  </div>
+                  <div className="flex-1">
+                    <p className="text-xs text-gray-500 dark:text-gray-400">تاريخ الانضمام</p>
+                    <p className="font-semibold text-gray-900 dark:text-white text-sm">
+                      {new Date(currentAdmin.created_at).toLocaleDateString('ar')}
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              <button
+                onClick={() => setShowAdminProfileModal(false)}
+                className="w-full mt-6 py-3 bg-gradient-to-r from-blue-600 to-purple-600 text-white rounded-xl hover:from-blue-700 hover:to-purple-700 transition font-semibold shadow-lg"
+              >
+                إغلاق
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
             <div className="flex items-center justify-between mb-6">
               <h3 className="text-2xl font-bold text-gray-900 dark:text-white">
                 إضافة موظف قلم محكمة

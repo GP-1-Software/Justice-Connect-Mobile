@@ -1,8 +1,8 @@
 import WebViewScreen from '@/components/WebViewScreen';
-import { API_BASE_URL } from '@/utils/apiConfig';
+import { API_BASE_URL, FRONTEND_URL } from '@/utils/apiConfig';
 
 export default function AdminCases() {
-  const webUrl = API_BASE_URL.replace(':5000', ':3000') + '/admin/cases?mobile=true';
+  const webUrl = FRONTEND_URL + '/admin/cases?mobile=true';
   
   return (
     <WebViewScreen 

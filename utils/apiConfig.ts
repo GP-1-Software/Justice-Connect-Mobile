@@ -21,4 +21,25 @@ export function getApiBaseUrl(): string {
   return 'http://localhost:5000';
 }
 
+/**
+ * Get the Frontend base URL dynamically
+ */
+export function getFrontendUrl(): string {
+  // If EXPO_PUBLIC_FRONTEND_URL is set in .env, use it
+  if (process.env.EXPO_PUBLIC_FRONTEND_URL) {
+    return process.env.EXPO_PUBLIC_FRONTEND_URL;
+  }
+
+  // In development, use Expo's debuggerHost to auto-detect IP
+  const debuggerHost = Constants.expoConfig?.hostUri?.split(':')[0];
+  
+  if (debuggerHost) {
+    return `http://${debuggerHost}:3000`;
+  }
+
+  // Fallback to localhost (for web)
+  return 'http://localhost:3000';
+}
+
 export const API_BASE_URL = getApiBaseUrl();
+export const FRONTEND_URL = getFrontendUrl();

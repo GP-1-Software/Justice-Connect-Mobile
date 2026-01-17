@@ -1,8 +1,8 @@
 import WebViewScreen from '@/components/WebViewScreen';
-import { API_BASE_URL } from '@/utils/apiConfig';
+import { API_BASE_URL, FRONTEND_URL } from '@/utils/apiConfig';
 
 export default function AdminUsers() {
-  const webUrl = API_BASE_URL.replace(':5000', ':3000') + '/admin/users?mobile=true';
+  const webUrl = FRONTEND_URL + '/admin/users?mobile=true';
   
   return (
     <WebViewScreen 

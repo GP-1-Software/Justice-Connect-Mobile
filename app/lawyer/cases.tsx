@@ -1,11 +1,11 @@
 import WebViewScreen from '@/components/WebViewScreen';
 import { useTheme } from '@/contexts/ThemeContext';
-import { API_BASE_URL } from '@/utils/apiConfig';
+import { API_BASE_URL, FRONTEND_URL } from '@/utils/apiConfig';
 import { StyleSheet, View } from 'react-native';
 
 export default function LawyerCases() {
   const { colors } = useTheme();
-  const webUrl = API_BASE_URL.replace(':5000', ':3000') + '/lawyer/cases?mobile=true&hideNav=true';
+  const webUrl = FRONTEND_URL + '/lawyer/cases?mobile=true&hideNav=true';
   
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>

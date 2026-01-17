@@ -159,13 +159,22 @@ export default function LoginScreen() {
           })
         });
         
+        if (!response.ok) {
+          const errorText = await response.text();
+          console.error('❌ [RoleSelect] API Error:', response.status, errorText);
+          setLoginError('فشل في جلب بيانات المستخدم للدور المحدد');
+          setShowRoleSelection(false);
+          return;
+        }
+        
         const data = await response.json();
         console.log('✅ [RoleSelect] Fetched user data for role:', role, data);
         
-        if (response.ok && data.user) {
+        if (data.user) {
           await handleLoginSuccess(data.user, role);
         } else {
           setLoginError('فشل في جلب بيانات المستخدم للدور المحدد');
+          setShowRoleSelection(false);
         }
       } else {
         // Fallback to temp data if no endpoint
@@ -173,8 +182,9 @@ export default function LoginScreen() {
       }
       
     } catch (error) {
-      console.error('Role select error:', error);
-      setLoginError('حدث خطأ أثناء تحديد الدور');
+      console.error('❌ [RoleSelect] Error:', error);
+      setLoginError('حدث خطأ أثناء تحديد الدور. يرجى المحاولة مرة أخرى.');
+      setShowRoleSelection(false);
     } finally {
       setLoading(false);
     }

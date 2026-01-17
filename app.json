@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "Justice-Connect-Mobile",
+    "name": "Justice Connect",
     "slug": "Justice-Connect-Mobile",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -47,6 +47,13 @@
     "experiments": {
       "typedRoutes": true,
       "reactCompiler": true
-    }
+    },
+    "extra": {
+      "router": {},
+      "eas": {
+        "projectId": "c0fe9e34-f06b-4a30-9db3-8b2ec1831741"
+      }
+    },
+    "owner": "adam108"
   }
 }

@@ -1,6 +1,6 @@
-import React, { useState, useEffect } from 'react';
+import { Check, ChevronDown, Users } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Users, Check, ChevronDown } from 'lucide-react';
 import { supabase } from '../supabaseClient';
 
 const RoleSwitcher = () => {

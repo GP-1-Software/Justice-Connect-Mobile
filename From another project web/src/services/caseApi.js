@@ -1,5 +1,5 @@
 import { supabase } from '../supabaseClient';
-import { notifyFileUploaded, notifyCaseUpdated } from './notificationService';
+import { notifyCaseUpdated, notifyFileUploaded } from './notificationService';
 
 /**
  * Create a new case

@@ -1,6 +1,6 @@
-import React, { useEffect, useState } from 'react';
-import { Newspaper, ExternalLink, Calendar, Tag, RefreshCw } from 'lucide-react';
 import axios from 'axios';
+import { Calendar, ExternalLink, Newspaper, RefreshCw, Tag } from 'lucide-react';
+import { useEffect, useState } from 'react';
 
 const PalestinianNews = ({ limit = 6, showAll = false }) => {
   const [news, setNews] = useState([]);

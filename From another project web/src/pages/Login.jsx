@@ -1,10 +1,10 @@
-import React, { useState } from 'react';
-import { Scale, CreditCard, Lock, Eye, EyeOff, ArrowRight, AlertCircle } from 'lucide-react';
-import { Link, useNavigate } from 'react-router-dom';
+import { AlertCircle, ArrowRight, CreditCard, Eye, EyeOff, Lock, Scale } from 'lucide-react';
+import { useState } from 'react';
 import toast from 'react-hot-toast';
-import { validatePalestinianID } from '../utils/idValidation';
-import { supabase } from '../supabaseClient';
+import { Link, useNavigate } from 'react-router-dom';
 import Navbar from '../components/Navbar';
+import { supabase } from '../supabaseClient';
+import { validatePalestinianID } from '../utils/idValidation';
 
 const Login = () => {
   const navigate = useNavigate();

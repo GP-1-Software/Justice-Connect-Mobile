@@ -2,24 +2,23 @@
 // Court Clerk Settings - إعدادات كاتب المحكمة
 // ============================================
 
-import React, { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
 import {
-    User,
-    Lock,
     Bell,
-    Moon,
-    Sun,
-    Mail,
-    Phone,
-    MapPin,
-    Save,
+    Check,
     Eye,
     EyeOff,
-    Check,
-    X
+    Lock,
+    Mail,
+    MapPin,
+    Moon,
+    Phone,
+    Save,
+    Sun,
+    User
 } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { toast } from 'react-hot-toast';
+import { useNavigate } from 'react-router-dom';
 import CourtClerkHeader from '../../components/court_clerk/CourtClerkHeader';
 
 const CourtClerkSettings = () => {

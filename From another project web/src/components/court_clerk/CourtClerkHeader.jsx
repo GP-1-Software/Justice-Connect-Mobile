@@ -3,27 +3,26 @@
 // Header موحد لجميع صفحات قلم المحكمة
 // ============================================
 
-import React, { useState, useEffect, useRef } from 'react';
-import { useNavigate, useLocation } from 'react-router-dom';
 import {
     Bell,
-    Moon,
-    Sun,
-    Menu,
-    X,
+    Building2,
+    Calendar,
+    ChevronDown,
+    FileText,
+    FolderOpen,
+    Gavel,
     Home,
     Inbox,
-    FileText,
-    Calendar,
-    Scale,
-    Users,
-    Settings,
     LogOut,
-    ChevronDown,
-    Gavel,
-    FolderOpen,
-    Building2
+    Menu,
+    Moon,
+    Scale,
+    Settings,
+    Sun,
+    X
 } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { supabase } from '../../supabaseClient';
 import { getAuthHeaders } from '../../utils/authHelpers';
 import RoleSwitcher from '../RoleSwitcher';

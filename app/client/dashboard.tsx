@@ -9,16 +9,16 @@ import { useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import React, { useEffect, useState } from 'react';
 import {
-    Animated,
-    Dimensions,
-    Modal,
-    Platform,
-    Pressable,
-    ScrollView,
-    StyleSheet,
-    Text,
-    TouchableOpacity,
-    View,
+  Animated,
+  Dimensions,
+  Modal,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
 } from 'react-native';
 
 const { width } = Dimensions.get('window');
@@ -166,16 +166,6 @@ export default function ClientDashboard() {
 
   const toggleSidebar = () => {
     setSidebarVisible(!sidebarVisible);
-  };
-
-  const handleRoleSwitch = async (newRole: string) => {
-    if (role === 'admin') {
-      router.push('/admin/dashboard');
-    } else if (role === 'lawyer') {
-      router.push('/lawyer/dashboard');
-    } else if (role === 'court_clerk') {
-      router.push('/court-clerk/dashboard');
-    }
   };
 
   const getCurrentDate = () => {

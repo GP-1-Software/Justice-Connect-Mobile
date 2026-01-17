@@ -10,17 +10,17 @@ import { useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import React, { useEffect, useRef, useState } from 'react';
 import {
-    Animated,
-    Dimensions,
-    Modal,
-    PanResponder,
-    Platform,
-    Pressable,
-    ScrollView,
-    StyleSheet,
-    Text,
-    TouchableOpacity,
-    View,
+  Animated,
+  Dimensions,
+  Modal,
+  PanResponder,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
 } from 'react-native';
 
 const { width } = Dimensions.get('window');
@@ -171,16 +171,6 @@ export default function LawyerDashboard() {
 
   const toggleSidebar = () => {
     setSidebarVisible(!sidebarVisible);
-  };
-
-  const handleRoleSwitch = async (newRole: string) => {
-    if (role === 'admin') {
-      router.push('/admin/dashboard');
-    } else if (role === 'client') {
-      router.push('/client/dashboard');
-    } else if (role === 'court_clerk') {
-      router.push('/court-clerk/dashboard');
-    }
   };
 
   const getGreeting = () => {

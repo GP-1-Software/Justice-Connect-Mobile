@@ -1,6 +1,6 @@
-import { Check, ChevronDown, Users } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { Users, Check, ChevronDown } from 'lucide-react';
 import { supabase } from '../supabaseClient';
 
 const RoleSwitcher = () => {
@@ -31,31 +31,7 @@ const RoleSwitcher = () => {
                 .eq('id_number', cleanId);
 
             if (data) {
-                // Check if user is actually an admin by querying admins table
-                const { data: adminData } = await supabase
-                    .from('admins')
-                    .select('admin_id, role')
-                    .eq('id_number', cleanId)
-                    .single();
-
-                // Filter out admin/super_admin roles if user is not in admins table
-                const filteredRoles = data
-                    .map(r => r.role)
-                    .filter(role => {
-                        if (role === 'admin' || role === 'super_admin') {
-                            return adminData !== null; // Only include if user exists in admins table
-                        }
-                        return true;
-                    })
-                    .map(role => {
-                        // If role is admin but user is actually super_admin, show super_admin
-                        if (role === 'admin' && adminData?.role === 'super_admin') {
-                            return 'super_admin';
-                        }
-                        return role;
-                    });
-
-                setRoles(filteredRoles);
+                setRoles(data.map(r => r.role));
             }
         } catch (error) {
             console.error('Error fetching roles:', error);
@@ -69,40 +45,26 @@ const RoleSwitcher = () => {
                 return;
             }
 
-            // CRITICAL: Fetch user data from correct table based on selected role
-            // This ensures we get admin_id if switching to admin, lawyer_id if switching to lawyer
-            const response = await fetch('http://localhost:5000/api/auth/get-user-by-role', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    id_number: user.id_number,
-                    role: newRole
-                })
-            });
+            // Fetch user data for the new role
+            let table = 'users';
+            if (newRole === 'lawyer') table = 'lawyers';
+            if (newRole === 'admin' || newRole === 'super_admin') table = 'admins';
+            if (newRole === 'court_clerk') table = 'users';
 
-            const data = await response.json();
+            const { data: newUserData, error } = await supabase
+                .from(table)
+                .select('*')
+                .eq('id_number', user.id_number)
+                .single();
 
-            if (!response.ok || !data.user) {
-                console.error('Failed to fetch user data for role:', newRole);
-                alert('فشل تبديل الدور. يرجى المحاولة مرة أخرى.');
+            if (error || !newUserData) {
+                console.error('Error switching role:', error);
                 return;
             }
 
-            const newUserData = data.user;
-
-            // Update localStorage with actual role (use role from admins table if admin)
-            const actualRole = (newRole === 'admin' || newRole === 'super_admin') && newUserData.role 
-                ? newUserData.role 
-                : newRole;
-            const updatedUser = { ...newUserData, user_type: actualRole, role: actualRole };
+            // Update localStorage
+            const updatedUser = { ...newUserData, user_type: newRole };
             localStorage.setItem('user', JSON.stringify(updatedUser));
-            
-            console.log('✅ [RoleSwitcher] Switched to role:', actualRole);
-            console.log('✅ [RoleSwitcher] User data:', updatedUser);
-            console.log('✅ [RoleSwitcher] admin_id:', updatedUser.admin_id);
-            console.log('✅ [RoleSwitcher] lawyer_id:', updatedUser.lawyer_id);
-            console.log('✅ [RoleSwitcher] admin_id:', updatedUser.admin_id);
-            console.log('✅ [RoleSwitcher] lawyer_id:', updatedUser.lawyer_id);
 
             // Send login email notification with the new role
             fetch('http://localhost:5000/api/auth/send-login-email', {

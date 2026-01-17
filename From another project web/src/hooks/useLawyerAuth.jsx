@@ -1,6 +1,6 @@
-import { useState, useEffect, createContext, useContext } from 'react';
-import { supabase } from '../supabaseClient';
+import { createContext, useContext, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { supabase } from '../supabaseClient';
 
 // Create Auth Context
 const LawyerAuthContext = createContext();
@@ -41,19 +41,59 @@ export const LawyerAuthProvider = ({ children }) => {
 
   const checkLocalStorageAuth = () => {
     try {
-      const storedUser = localStorage.getItem('user');
+      // ✅ تحقق من mobile mode
+      const isMobileApp = new URLSearchParams(window.location.search).get('mobile') === 'true';
+      
+      if (isMobileApp) {
+        console.log('📱 [Lawyer Mobile Mode] Waiting for injected data...');
+        
+        let attempts = 0;
+        const maxAttempts = 20; // 2 ثانية
+        
+        const waitForData = setInterval(() => {
+          attempts++;
+          const storedUser = localStorage.getItem('user');
+          
+          console.log(`🔍 [Lawyer Mobile] Attempt ${attempts}:`, storedUser ? 'Found!' : 'null');
+          
+          if (storedUser) {
+            clearInterval(waitForData);
+            try {
+              const userData = JSON.parse(storedUser);
+              console.log('✅ [Lawyer Mobile] User data loaded:', userData);
+              
+              if (userData.user_type === 'lawyer') {
+                setLawyer(userData);
+                setUser({ id: userData.lawyer_id, email: userData.email });
+              }
+              setLoading(false);
+            } catch (error) {
+              console.error('❌ [Lawyer Mobile] Error parsing user data:', error);
+              setLoading(false);
+            }
+          } else if (attempts >= maxAttempts) {
+            clearInterval(waitForData);
+            console.warn('⚠️ [Lawyer Mobile] Timeout');
+            setLoading(false);
+          }
+        }, 100);
+      } else {
+        // Web Browser mode - normal auth check
+        console.log('🌐 [Lawyer Browser Mode] Checking localStorage...');
+        const storedUser = localStorage.getItem('user');
 
-      if (storedUser) {
-        const userData = JSON.parse(storedUser);
+        if (storedUser) {
+          const userData = JSON.parse(storedUser);
 
-        if (userData.user_type === 'lawyer') {
-          setLawyer(userData);
-          setUser({ id: userData.lawyer_id, email: userData.email });
+          if (userData.user_type === 'lawyer') {
+            setLawyer(userData);
+            setUser({ id: userData.lawyer_id, email: userData.email });
+          }
         }
+        setLoading(false);
       }
     } catch (error) {
       console.error('Error checking localStorage auth:', error);
-    } finally {
       setLoading(false);
     }
   };
@@ -131,35 +171,32 @@ export const LawyerAuthProvider = ({ children }) => {
 
   const changePassword = async (currentPassword, newPassword) => {
     try {
-      if (!lawyer) return { success: false, message: 'المستخدم غير مسجل الدخول' };
-
-      // Verify current password by querying the database
-      const { data: lawyerData, error: verifyError } = await supabase
-        .from('lawyers')
-        .select('password_hash')
-        .eq('email', lawyer.email)
-        .eq('lawyer_id', lawyer.lawyer_id)
-        .single();
-
-      if (verifyError) throw verifyError;
-
-      // Check if current password matches
-      if (lawyerData.password_hash !== currentPassword) {
-        return { success: false, message: 'كلمة المرور الحالية غير صحيحة' };
+      if (!lawyer || !lawyer.lawyer_id) {
+        return { success: false, message: 'المستخدم غير مسجل الدخول' };
       }
 
-      // Update password in database
-      const { error: updateError } = await supabase
-        .from('lawyers')
-        .update({ password_hash: newPassword })
-        .eq('lawyer_id', lawyer.lawyer_id);
+      const response = await fetch('http://localhost:5000/api/auth/change-password-lawyer', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          lawyer_id: lawyer.lawyer_id,
+          current_password: currentPassword,
+          new_password: newPassword
+        })
+      });
 
-      if (updateError) throw updateError;
+      const data = await response.json();
 
-      return { success: true, message: 'تم تغيير كلمة المرور بنجاح' };
+      if (!response.ok) {
+        return { success: false, message: data.message || 'فشل تغيير كلمة المرور' };
+      }
+
+      return data;
     } catch (error) {
       console.error('Change password error:', error);
-      return { success: false, message: 'حدث خطأ أثناء تغيير كلمة المرور' };
+      return { success: false, message: 'فشل الاتصال بالخادم' };
     }
   };
 

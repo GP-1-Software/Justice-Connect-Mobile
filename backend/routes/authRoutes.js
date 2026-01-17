@@ -338,4 +338,50 @@ router.get("/debug-triggers", async (req, res) => {
     }
 });
 
+// Change Password Endpoint for Lawyers
+router.post("/change-password-lawyer", async (req, res) => {
+    try {
+        const { lawyer_id, current_password, new_password } = req.body;
+
+        if (!lawyer_id || !current_password || !new_password) {
+            return res.status(400).json({ success: false, message: "بيانات مفقودة" });
+        }
+
+        // Get lawyer from database
+        const { data: lawyer, error: fetchError } = await supabase
+            .from('lawyers')
+            .select('password_hash')
+            .eq('lawyer_id', lawyer_id)
+            .single();
+
+        if (fetchError || !lawyer) {
+            return res.status(404).json({ success: false, message: "المحامي غير موجود" });
+        }
+
+        // Verify current password matches
+        if (lawyer.password_hash !== current_password) {
+            return res.status(401).json({ success: false, message: "كلمة المرور الحالية غير صحيحة" });
+        }
+
+        // Update password
+        const { error: updateError } = await supabase
+            .from('lawyers')
+            .update({ 
+                password_hash: new_password,
+                updated_at: new Date().toISOString()
+            })
+            .eq('lawyer_id', lawyer_id);
+
+        if (updateError) {
+            console.error("Error updating password:", updateError);
+            return res.status(500).json({ success: false, message: "فشل تحديث كلمة المرور" });
+        }
+
+        return res.json({ success: true, message: "تم تغيير كلمة المرور بنجاح" });
+    } catch (error) {
+        console.error("Change password error:", error);
+        return res.status(500).json({ success: false, message: "حدث خطأ أثناء تغيير كلمة المرور" });
+    }
+});
+
 export default router;

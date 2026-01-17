@@ -1,6 +1,6 @@
 import { useTheme } from '@/contexts/ThemeContext';
-import { supabase } from '@/lib/supabase';
 import { createDeletionRequest, getUserDeletionRequest } from '@/services/deletionRequestApi';
+import { API_BASE_URL } from '@/utils/apiConfig';
 import { Cairo_400Regular, Cairo_700Bold, useFonts } from '@expo-google-fonts/cairo';
 import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -100,24 +100,46 @@ export default function Settings() {
     setMessage('');
     setError('');
 
+    if (!passwordForm.currentPassword || !passwordForm.newPassword || !passwordForm.confirmPassword) {
+      setError('يرجى ملء جميع الحقول');
+      showError('يرجى ملء جميع الحقول');
+      setLoading(false);
+      return;
+    }
+
     if (passwordForm.newPassword !== passwordForm.confirmPassword) {
       setError('كلمات المرور الجديدة غير متطابقة');
+      showError('كلمات المرور الجديدة غير متطابقة');
       setLoading(false);
       return;
     }
 
     if (passwordForm.newPassword.length < 6) {
       setError('كلمة المرور يجب أن تكون 6 أحرف على الأقل');
+      showError('كلمة المرور يجب أن تكون 6 أحرف على الأقل');
       setLoading(false);
       return;
     }
 
     try {
-      const { error } = await supabase.auth.updateUser({
-        password: passwordForm.newPassword,
+      // Use backend API instead of Supabase auth
+      const response = await fetch(`${API_BASE_URL}/api/auth/change-password-lawyer`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          lawyer_id: userData?.lawyer_id,
+          current_password: passwordForm.currentPassword,
+          new_password: passwordForm.newPassword
+        })
       });
 
-      if (error) throw error;
+      const data = await response.json();
+
+      if (!response.ok || !data.success) {
+        throw new Error(data.message || 'فشل تغيير كلمة المرور');
+      }
 
       setMessage('تم تغيير كلمة المرور بنجاح');
       setPasswordForm({ currentPassword: '', newPassword: '', confirmPassword: '' });

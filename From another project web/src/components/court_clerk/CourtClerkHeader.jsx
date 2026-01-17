@@ -3,29 +3,30 @@
 // Header موحد لجميع صفحات قلم المحكمة
 // ============================================
 
+import React, { useState, useEffect, useRef } from 'react';
+import { useNavigate, useLocation } from 'react-router-dom';
 import {
     Bell,
-    Building2,
-    Calendar,
-    ChevronDown,
-    FileText,
-    FolderOpen,
-    Gavel,
+    Moon,
+    Sun,
+    Menu,
+    X,
     Home,
     Inbox,
-    LogOut,
-    Menu,
-    Moon,
+    FileText,
+    Calendar,
     Scale,
+    Users,
     Settings,
-    Sun,
-    X
+    LogOut,
+    ChevronDown,
+    Gavel,
+    FolderOpen,
+    Building2
 } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
 import { supabase } from '../../supabaseClient';
 import { getAuthHeaders } from '../../utils/authHelpers';
-// RoleSwitcher removed - using fixed role display now
+import RoleSwitcher from '../RoleSwitcher';
 
 const CourtClerkHeader = ({ title, subtitle }) => {
     const navigate = useNavigate();
@@ -329,11 +330,9 @@ const CourtClerkHeader = ({ title, subtitle }) => {
                         {/* Right Side Actions */}
                         <div className="flex items-center gap-1 sm:gap-2">
 
-                            {/* Fixed Role Badge - Hidden on mobile */}
-                            <div className="hidden md:block">
-                                <div className="px-3 py-1.5 bg-purple-100 dark:bg-purple-900/30 rounded-lg">
-                                    <span className="text-sm font-semibold text-purple-700 dark:text-purple-300">موظف قلم محكمة</span>
-                                </div>
+                            {/* Role Switcher - Hidden on mobile */}
+                            <div className="hidden lg:block">
+                                <RoleSwitcher />
                             </div>
 
                             {/* Dark Mode Toggle */}

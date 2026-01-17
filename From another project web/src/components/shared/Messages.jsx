@@ -752,8 +752,8 @@ const Messages = ({ userId, userType }) => {
             </div>
 
             {/* Error Display */}
-            {error && !error.includes('Failed to fetch') && !error.includes('NetworkError') && (
-                <div className="fixed bottom-4 right-4 bg-red-500 text-white px-4 py-2 rounded-lg shadow-lg z-50">
+            {error && (
+                <div className="fixed bottom-4 right-4 bg-red-500 text-white px-4 py-2 rounded-lg shadow-lg">
                     {error}
                 </div>
             )}

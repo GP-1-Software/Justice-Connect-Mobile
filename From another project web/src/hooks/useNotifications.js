@@ -1,13 +1,13 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import {
-    deleteAllRead,
-    deleteNotification,
-    getUnreadCount,
-    getUserNotifications,
-    markAllAsRead,
-    markAsRead,
-    subscribeToNotifications,
-    subscribeToUnreadCount
+  getUserNotifications,
+  getUnreadCount,
+  markAsRead,
+  markAllAsRead,
+  deleteNotification,
+  deleteAllRead,
+  subscribeToNotifications,
+  subscribeToUnreadCount
 } from '../services/notificationService';
 
 /**
@@ -75,26 +75,14 @@ export const useNotifications = (userId, userType, filters = {}) => {
             notif.notification_id === payload.new.notification_id ? payload.new : notif
           )
         );
-        // Don't refetch - subscribeToUnreadCount will handle count updates
-        // Update count based on is_read change
-        const oldNotif = notifications.find(n => n.notification_id === payload.new.notification_id);
-        if (oldNotif && !oldNotif.is_read && payload.new.is_read) {
-          // Changed from unread to read
-          setUnreadCount(prev => Math.max(0, prev - 1));
-        } else if (oldNotif && oldNotif.is_read && !payload.new.is_read) {
-          // Changed from read to unread
-          setUnreadCount(prev => prev + 1);
-        }
+        // Refetch unread count
+        fetchUnreadCount();
       } else if (payload.eventType === 'DELETE') {
         // Remove deleted notification
-        const deletedNotif = notifications.find(n => n.notification_id === payload.old.notification_id);
         setNotifications(prev =>
           prev.filter(notif => notif.notification_id !== payload.old.notification_id)
         );
-        // If deleted notification was unread, decrease count
-        if (deletedNotif && !deletedNotif.is_read) {
-          setUnreadCount(prev => Math.max(0, prev - 1));
-        }
+        fetchUnreadCount();
       }
     }, hookId);
 
@@ -112,11 +100,10 @@ export const useNotifications = (userId, userType, filters = {}) => {
   // Mark notification as read
   const markRead = async (notificationId) => {
     try {
-      console.log('📝 Marking notification as read:', notificationId);
       const { error } = await markAsRead(notificationId);
       if (error) throw error;
 
-      // Update local state IMMEDIATELY (optimistic update)
+      // Update local state
       setNotifications(prev =>
         prev.map(notif =>
           notif.notification_id === notificationId
@@ -124,13 +111,7 @@ export const useNotifications = (userId, userType, filters = {}) => {
             : notif
         )
       );
-      
-      // Update unread count IMMEDIATELY
-      setUnreadCount(prev => {
-        const newCount = Math.max(0, prev - 1);
-        console.log('✅ Unread count updated:', prev, '→', newCount);
-        return newCount;
-      });
+      setUnreadCount(prev => Math.max(0, prev - 1));
     } catch (err) {
       console.error('Error marking as read:', err);
     }

@@ -295,40 +295,6 @@ export const notifyAppointmentRejected = async (clientId, appointmentDate, appoi
   });
 };
 
-/**
- * Create appointment created notification - for client
- */
-export const notifyAppointmentCreated = async (clientId, appointmentDate, appointmentTime, lawyerName, appointmentId) => {
-  return createNotification({
-    user_id: clientId,
-    user_type: 'client',
-    title: 'تم حجز الموعد بنجاح',
-    message: `تم حجز موعدك مع ${lawyerName} في ${appointmentDate} الساعة ${appointmentTime}. بانتظار موافقة المحامي`,
-    type: 'appointment_pending',
-    related_id: null,
-    related_type: 'appointment',
-    action_url: `/client/appointments/${appointmentId}`,
-    priority: 'high'
-  });
-};
-
-/**
- * Create new appointment request notification - for lawyer
- */
-export const notifyLawyerNewAppointment = async (lawyerId, appointmentDate, appointmentTime, clientName, appointmentId) => {
-  return createNotification({
-    user_id: lawyerId,
-    user_type: 'lawyer',
-    title: 'طلب موعد جديد',
-    message: `طلب موعد جديد من ${clientName} في ${appointmentDate} الساعة ${appointmentTime}. يرجى المراجعة`,
-    type: 'new_appointment_request',
-    related_id: null,
-    related_type: 'appointment',
-    action_url: `/lawyer/appointments/${appointmentId}`,
-    priority: 'high'
-  });
-};
-
 // =====================================================
 // Real-time Subscriptions
 // =====================================================

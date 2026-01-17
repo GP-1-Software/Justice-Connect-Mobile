@@ -35,12 +35,7 @@ export const useMessages = (userId, userType) => {
             setConversations(data);
             setError(null);
         } catch (err) {
-            // Don't show fetch errors to user
-            if (!err.message?.includes('Failed to fetch') && !err.message?.includes('NetworkError')) {
-                setError(err.message);
-            } else {
-                setError(null); // Clear any existing error if it's just a fetch error
-            }
+            setError(err.message);
             console.error('Error loading conversations:', err);
         } finally {
             setLoading(false);
@@ -67,12 +62,7 @@ export const useMessages = (userId, userType) => {
             // Mark messages as read
             await markMessagesAsRead(conversationId, userId, userType);
         } catch (err) {
-            // Don't show fetch errors to user
-            if (!err.message?.includes('Failed to fetch') && !err.message?.includes('NetworkError')) {
-                setError(err.message);
-            } else {
-                setError(null); // Clear any existing error if it's just a fetch error
-            }
+            setError(err.message);
             console.error('Error loading messages:', err);
         } finally {
             setLoading(false);
@@ -151,10 +141,7 @@ export const useMessages = (userId, userType) => {
             if (err.message.includes('blocked') || err.message.includes('User is blocked')) {
                 setError('لا يمكن إرسال الرسالة. أحد المستخدمين محظور.');
             } else {
-                // Don't show fetch errors to user
-                if (!err.message?.includes('Failed to fetch') && !err.message?.includes('NetworkError')) {
-                    setError(err.message);
-                }
+                setError(err.message);
             }
             console.error('Error sending message:', err);
         }

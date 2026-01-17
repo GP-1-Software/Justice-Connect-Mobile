@@ -1,14 +1,6 @@
 import { supabase } from '../supabaseClient';
 import { createMeeting } from './meetingApi';
 
-// Get API_BASE_URL from localStorage (for mobile) or use default
-const getApiBaseUrl = () => {
-  if (typeof window !== 'undefined' && window.localStorage) {
-    return localStorage.getItem('API_BASE_URL') || 'http://localhost:5000';
-  }
-  return 'http://localhost:5000';
-};
-
 /**
  * Generate unique appointment number
  * @returns {Promise<string>} Appointment number (e.g., APT-2025-00001)
@@ -104,11 +96,9 @@ export const getAppointmentsByStatus = async (clientId, status) => {
 
 // Create a new appointment
 export const createAppointment = async (appointmentData) => {
-  console.log('🎯 [CREATE APPOINTMENT] Starting with data:', appointmentData);
   try {
     // Generate appointment number
     const appointmentNumber = await generateAppointmentNumber();
-    console.log('✅ [CREATE APPOINTMENT] Generated number:', appointmentNumber);
 
     // Ensure client_id and lawyer_id are integers
     const dataToInsert = {
@@ -138,104 +128,51 @@ export const createAppointment = async (appointmentData) => {
       throw error;
     }
 
-    console.log('✅ [CREATE APPOINTMENT] Appointment created successfully, ID:', data.id);
-    console.log('📬 [NOTIFICATIONS] Starting notification process...');
-
     // Send notifications to both parties
-    // Try API first, fallback to Supabase if API fails
     try {
-      const API_BASE_URL = getApiBaseUrl();
-      console.log('📤 [NOTIFICATIONS] Trying API first:', API_BASE_URL);
-      
-      try {
-        // Try sending via API
-        const notifications = [];
+      const notifications = [];
 
-        // Notification for client
-        notifications.push(
-          fetch(`${API_BASE_URL}/api/notifications/create`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              userId: appointmentData.client_id,
-              userType: 'client',
-              type: 'APPOINTMENT_CREATED',
-              title: 'موعد جديد',
-              message: `تم حجز موعد من طرفك، بانتظار التأكيد من قبل المحامي`,
-              priority: 'high',
-              relatedId: data.id,
-              relatedType: 'appointment',
-              actionUrl: `/client/appointments/${data.id}`
-            })
-          }).then(res => {
-            if (!res.ok) throw new Error(`API Error: ${res.status}`);
-            console.log('✅ Client notification response:', res.status);
-            return res;
-          })
-        );
-
-        // Notification for lawyer
-        notifications.push(
-          fetch(`${API_BASE_URL}/api/notifications/create`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              userId: appointmentData.lawyer_id,
-              userType: 'lawyer',
-              type: 'APPOINTMENT_REQUEST',
-              title: 'موعد جديد',
-              message: `موعد جديد بانتظار التأكيد أو الرفض`,
-              priority: 'high',
-              relatedId: data.id,
-              relatedType: 'appointment',
-              actionUrl: `/lawyer/appointments/${data.id}`
-            })
-          }).then(res => {
-            if (!res.ok) throw new Error(`API Error: ${res.status}`);
-            console.log('✅ Lawyer notification response:', res.status);
-            return res;
-          })
-        );
-
-        await Promise.all(notifications);
-        console.log('✅ All appointment notifications sent successfully via API');
-      } catch (apiError) {
-        console.warn('⚠️ API notifications failed, falling back to Supabase:', apiError.message);
-        
-        // Fallback: Send notifications directly via Supabase
-        const { error: clientNotifError } = await supabase
-          .from('notifications')
-          .insert([{
-            user_id: appointmentData.client_id,
-            user_type: 'client',
-            type: 'appointment_pending',
-            title: 'تم حجز الموعد بنجاح',
-            message: `تم حجز موعدك بانتظار موافقة المحامي`,
+      // Notification for client
+      notifications.push(
+        fetch('http://localhost:5000/api/notifications/create', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            userId: appointmentData.client_id,
+            userType: 'client',
+            type: 'APPOINTMENT_CREATED',
+            title: 'موعد جديد',
+            message: `تم حجز موعد من طرفك، بانتظار التأكيد من قبل المحامي`,
             priority: 'high',
-            action_url: `/client/appointments/${data.id}`
-          }]);
+            relatedId: data.id,
+            relatedType: 'appointment',
+            actionUrl: `/client/appointments/${data.id}`
+          })
+        })
+      );
 
-        const { error: lawyerNotifError } = await supabase
-          .from('notifications')
-          .insert([{
-            user_id: appointmentData.lawyer_id,
-            user_type: 'lawyer',
-            type: 'new_appointment_request',
-            title: 'طلب موعد جديد',
-            message: `طلب موعد جديد بانتظار التأكيد أو الرفض`,
+      // Notification for lawyer
+      notifications.push(
+        fetch('http://localhost:5000/api/notifications/create', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            userId: appointmentData.lawyer_id,
+            userType: 'lawyer',
+            type: 'APPOINTMENT_REQUEST',
+            title: 'موعد جديد',
+            message: `موعد جديد بانتظار التأكيد أو الرفض`,
             priority: 'high',
-            action_url: `/lawyer/appointments/${data.id}`
-          }]);
+            relatedId: data.id,
+            relatedType: 'appointment',
+            actionUrl: `/lawyer/appointments/${data.id}`
+          })
+        })
+      );
 
-        if (clientNotifError) console.error('❌ Client notification (Supabase):', clientNotifError);
-        else console.log('✅ Client notification sent via Supabase');
-        
-        if (lawyerNotifError) console.error('❌ Lawyer notification (Supabase):', lawyerNotifError);
-        else console.log('✅ Lawyer notification sent via Supabase');
-      }
+      await Promise.all(notifications);
     } catch (notifError) {
-      console.error('❌ Error sending appointment notifications:', notifError.message);
-      // Don't throw - allow appointment creation to succeed even if notifications fail
+      console.error('Error sending notifications:', notifError);
     }
 
     return data;

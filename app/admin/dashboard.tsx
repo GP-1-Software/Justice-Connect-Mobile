@@ -1,5 +1,5 @@
 import WebViewScreen from '@/components/WebViewScreen';
-import { API_BASE_URL, FRONTEND_URL } from '@/utils/apiConfig';
+import { FRONTEND_URL } from '@/utils/apiConfig';
 
 export default function AdminDashboard() {
   const webUrl = FRONTEND_URL + '/admin/dashboard?mobile=true';

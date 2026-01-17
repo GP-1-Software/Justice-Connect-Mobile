@@ -1,6 +1,6 @@
 import WebViewScreen from '@/components/WebViewScreen';
 import { useTheme } from '@/contexts/ThemeContext';
-import { API_BASE_URL, FRONTEND_URL } from '@/utils/apiConfig';
+import { FRONTEND_URL } from '@/utils/apiConfig';
 import { StyleSheet, View } from 'react-native';
 
 export default function LawyerCases() {

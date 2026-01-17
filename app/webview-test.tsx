@@ -1,5 +1,5 @@
 import WebViewScreen from '@/components/WebViewScreen';
-import { API_BASE_URL, FRONTEND_URL } from '@/utils/apiConfig';
+import { FRONTEND_URL } from '@/utils/apiConfig';
 import { useLocalSearchParams } from 'expo-router';
 
 export default function WebViewTest() {

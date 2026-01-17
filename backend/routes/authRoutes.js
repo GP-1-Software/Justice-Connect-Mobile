@@ -15,7 +15,7 @@ router.post("/login", async (req, res) => {
         const { id_number, password } = req.body;
 
         if (!id_number || !password) {
-            return res.status(400).json({ error: "Missing required fields" });
+            return res.status(400).json({ error: "يرجى إدخال رقم الهوية وكلمة المرور" });
         }
 
         const cleanIdNumber = id_number.replace(/[\s-]/g, '');
@@ -35,7 +35,7 @@ router.post("/login", async (req, res) => {
             // Fallback: Check individual tables if migration hasn't run or for legacy support
             // But for now, let's assume migration ran. 
             // If not found in user_roles, maybe return 401.
-            return res.status(401).json({ error: "User not found" });
+            return res.status(401).json({ error: "رقم الهوية أو كلمة المرور غير صحيحة" });
         }
 
         // 2. Verify password
@@ -65,7 +65,7 @@ router.post("/login", async (req, res) => {
         }
 
         if (!user) {
-            return res.status(401).json({ error: "Invalid password" });
+            return res.status(401).json({ error: "كلمة المرور غير صحيحة" });
         }
 
         // 3. Check if user is banned
@@ -162,7 +162,7 @@ router.post("/get-user-by-role", async (req, res) => {
         const { id_number, role } = req.body;
 
         if (!id_number || !role) {
-            return res.status(400).json({ error: "Missing id_number or role" });
+            return res.status(400).json({ error: "بيانات غير مكتملة" });
         }
 
         const cleanIdNumber = id_number.replace(/[\s-]/g, '');
@@ -184,7 +184,7 @@ router.post("/get-user-by-role", async (req, res) => {
 
         if (error || !userData) {
             console.error(`❌ [GetUserByRole] User not found in ${table}:`, error);
-            return res.status(404).json({ error: "User not found for this role" });
+            return res.status(404).json({ error: "لم يتم العثور على المستخدم لهذا الدور" });
         }
 
         console.log(`✅ [GetUserByRole] Found user in ${table}:`, {

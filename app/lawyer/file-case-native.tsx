@@ -24,6 +24,8 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
+import { useTheme } from "@/contexts/ThemeContext";
+import { useTheme } from "@/contexts/ThemeContext";
 
 const cities = [
   "رام الله والبيرة",
@@ -102,6 +104,7 @@ const availableCourts: Record<string, Record<string, string>> = {
 export default function FileCaseNative() {
   const router = useRouter();
   const params = useLocalSearchParams();
+  const { isDark, colors } = useTheme();
   const [fontsLoaded] = useFonts({
     Cairo_400Regular,
     Cairo_600SemiBold,
@@ -272,54 +275,46 @@ export default function FileCaseNative() {
     setLoading(true);
 
     try {
-      let uploadedFiles: string[] = [];
+      const apiUrl =
+        Constants.expoConfig?.extra?.EXPO_PUBLIC_API_URL ||
+        "https://justice-connect-mobile.onrender.com";
 
-      // Upload attachments first if any
-      if (attachments.length > 0) {
-        const formDataUpload = new FormData();
-
-        for (const file of attachments) {
-          // Read file as blob for upload
-          const response = await fetch(file.uri);
-          const blob = await response.blob();
-          formDataUpload.append("files", blob as any, file.name);
-        }
-
-        const apiUrl =
-          Constants.expoConfig?.extra?.EXPO_PUBLIC_API_URL ||
-          "https://justice-connect-mobile.onrender.com";
-        const uploadResponse = await fetch(
-          `${apiUrl}/api/court-clerk/upload-filing-attachments`,
-          {
-            method: "POST",
-            body: formDataUpload,
-          },
-        );
-
-        if (uploadResponse.ok) {
-          const uploadResult = await uploadResponse.json();
-          uploadedFiles = uploadResult.files || [];
-        } else {
-          throw new Error("فشل رفع المرفقات");
-        }
-      }
-
-      const data = {
+      // Prepare clean data object
+      const submitData = {
         lawyerId: lawyer.lawyer_id || lawyer.user_id,
         selectedCourt,
-        ...formData,
-        attachments: uploadedFiles,
+        city: formData.city,
+        courtType: formData.courtType,
+        filingType: formData.filingType,
+        caseType: formData.caseType,
+        claimValue: formData.claimValue,
+        relationship: formData.relationship,
+        caseSubject: formData.caseSubject,
+        legalRequests: formData.legalRequests,
+        plaintiffName: formData.plaintiffName,
+        plaintiffId: formData.plaintiffId,
+        plaintiffNationality: formData.plaintiffNationality,
+        plaintiffAddress: formData.plaintiffAddress,
+        plaintiffPhone: formData.plaintiffPhone,
+        plaintiffEmail: formData.plaintiffEmail,
+        emailNotifications: formData.emailNotifications,
+        defendantType: formData.defendantType,
+        defendantName: formData.defendantName,
+        defendantIdOrReg: formData.defendantIdOrReg,
+        defendantAddress: formData.defendantAddress,
+        declaration: formData.declaration,
+        attachments: [],
         linkedCaseId: isLinkedCase ? params.caseId : null,
       };
 
       // Submit filing to API
-      const apiUrl =
-        Constants.expoConfig?.extra?.EXPO_PUBLIC_API_URL ||
-        "https://justice-connect-mobile.onrender.com";
       const response = await fetch(`${apiUrl}/api/court-clerk/submit-filing`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(data),
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "application/json",
+        },
+        body: JSON.stringify(submitData),
       });
 
       if (response.ok) {
@@ -329,10 +324,12 @@ export default function FileCaseNative() {
           [{ text: "حسناً", onPress: () => router.back() }],
         );
       } else {
-        const errorData = await response.json();
-        throw new Error(errorData.message || "فشل التقديم");
+        const errorText = await response.text();
+        console.error("Server response:", errorText);
+        throw new Error("فشل التقديم");
       }
     } catch (error: any) {
+      console.error("Submit error:", error);
       Alert.alert("خطأ", error?.message || "حدث خطأ أثناء تقديم اللائحة");
     } finally {
       setLoading(false);
@@ -346,8 +343,8 @@ export default function FileCaseNative() {
   }
 
   return (
-    <ScrollView
-      style={styles.container}
+    <ScrollView 
+      style={[styles.container, { backgroundColor: colors.background }]} 
       contentContainerStyle={styles.contentContainer}
     >
       {/* Header */}

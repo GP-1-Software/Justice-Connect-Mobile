@@ -1,2 +1,2 @@
-// Route alias: file-case -> create-case
-export { default } from './create-case';
+// Route alias: file-case -> file-case-native
+export { default } from './file-case-native';

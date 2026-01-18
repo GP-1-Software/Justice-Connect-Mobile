@@ -309,7 +309,7 @@ export default function FileCaseNative() {
 
       console.log("Submitting data:", submitData);
 
-      const response = await fetch(`${apiUrl}/api/filings/submit`, {
+      const response = await fetch(`${apiUrl}/api/court-clerk/filings/submit`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -323,8 +323,18 @@ export default function FileCaseNative() {
       console.log("Response text:", responseText);
 
       if (response.ok) {
+        const result = JSON.parse(responseText);
         Alert.alert("نجاح", "تم تقديم اللائحة بنجاح إلى قلم المحكمة ✅", [
-          { text: "حسناً", onPress: () => router.back() },
+          { 
+            text: "حسناً", 
+            onPress: () => {
+              if (isLinkedCase && params.caseId) {
+                router.push(`/lawyer/cases`);
+              } else {
+                router.push('/lawyer/cases');
+              }
+            }
+          },
         ]);
       } else {
         throw new Error(`فشل التقديم: ${response.status} - ${responseText}`);

@@ -309,7 +309,7 @@ export default function FileCaseNative() {
 
       console.log("Submitting data:", submitData);
 
-      const response = await fetch(`${apiUrl}/api/court-clerk/submit-filing`, {
+      const response = await fetch(`${apiUrl}/api/filings/submit`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -496,7 +496,16 @@ export default function FileCaseNative() {
             <Text
               style={[
                 styles.courtText,
-                { fontFamily: "Cairo_700Bold", color: colors.text },
+                {
+                  fontFamily: "Cairo_700Bold",
+                  color: selectedCourt.includes("محكمة")
+                    ? "#059669"
+                    : selectedCourt.includes("تحذير")
+                      ? "#dc2626"
+                      : isDark
+                        ? "#9ca3af"
+                        : "#6b7280",
+                },
               ]}
             >
               {selectedCourt}
@@ -1213,9 +1222,11 @@ const styles = StyleSheet.create({
     borderWidth: 2,
     borderRadius: 8,
     overflow: "hidden",
+    justifyContent: "center",
   },
   picker: {
-    height: 50,
+    height: 55,
+    justifyContent: "center",
   },
   courtDisplay: {
     padding: 16,

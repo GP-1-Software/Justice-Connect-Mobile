@@ -13,6 +13,7 @@ export default function LawyerLayout() {
       <Stack.Screen name="appointments" />
       <Stack.Screen name="cases" />
       <Stack.Screen name="create-case" />
+      <Stack.Screen name="file-case" />
       <Stack.Screen name="invoices" />
       <Stack.Screen name="create-invoice" />
       <Stack.Screen name="messages" />

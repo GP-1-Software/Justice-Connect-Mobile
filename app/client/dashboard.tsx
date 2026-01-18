@@ -235,7 +235,7 @@ export default function ClientDashboard() {
     return null;
   }
 
-  // Quick Actions من الويب
+  // Quick Actions - using React Native routes
   const quickActions = [
     {
       icon: 'search',
@@ -271,23 +271,23 @@ export default function ClientDashboard() {
       icon: 'book',
       title: 'التشريعات',
       gradient: ['#10b981', '#059669'],
-      route: '/client/legislation',
+      route: 'legislation',
     },
   ];
 
-  // Menu items from web ClientSidebar
+  // Menu items - using React Native routes
   const menuItems = [
     { icon: 'home', title: 'لوحة التحكم', route: '/client/dashboard' },
     { icon: 'person', title: 'الملف الشخصي', route: '/client/profile' },
     { icon: 'calendar', title: 'مواعيدي', route: '/client/appointments' },
     { icon: 'briefcase', title: 'قضاياي', route: '/client/cases' },
-    { icon: 'document-text', title: 'الفواتير', route: '/client/invoices' },
-    { icon: 'receipt', title: 'رسوم المحكمة', route: '/client/court-fees' },
+    { icon: 'document-text', title: 'الفواتير', route: 'invoices' },
+    { icon: 'receipt', title: 'رسوم المحكمة', route: 'court-fees' },
     { icon: 'search', title: 'البحث عن محامين / حجز مواعيد', route: '/client/search-lawyers' },
-    { icon: 'chatbubbles', title: 'الرسائل', route: '/client/messages' },
-    { icon: 'notifications', title: 'الإشعارات', route: '/client/notifications' },
+    { icon: 'chatbubbles', title: 'الرسائل', route: 'messages' },
+    { icon: 'notifications', title: 'الإشعارات', route: 'notifications' },
     { icon: 'hardware-chip', title: 'المساعد الذكي', route: '/client/justice-ai' },
-    { icon: 'book', title: 'التشريعات', route: '/client/legislation' },
+    { icon: 'book', title: 'التشريعات', route: 'legislation' },
     { icon: 'help-circle', title: 'الدعم الفني', route: '/client/support' },
     { icon: 'settings', title: 'الإعدادات', route: '/client/settings' },
     { icon: 'log-out', title: 'تسجيل الخروج', route: 'logout', highlight: true },

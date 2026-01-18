@@ -1,11 +1,9 @@
 // WebView Configuration
 // Dynamically uses local development server or production URL
-import { API_BASE_URL } from '@/utils/apiConfig';
+import { FRONTEND_URL } from '@/utils/apiConfig';
 
-// Use Vercel URL for production, localhost:3000 for development
-export const WEB_APP_BASE_URL = API_BASE_URL.includes('localhost') 
-  ? API_BASE_URL.replace(':5000', ':3000')
-  : 'https://justice-connect-delta.vercel.app';
+// Use FRONTEND_URL which automatically handles production/development
+export const WEB_APP_BASE_URL = FRONTEND_URL;
 
 export const getWebViewUrl = (path: string) => {
   // إضافة query parameter لإخفاء الـ header/nav

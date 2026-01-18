@@ -2,10 +2,10 @@
 // Dynamically uses local development server or production URL
 import { API_BASE_URL } from '@/utils/apiConfig';
 
-export const WEB_APP_BASE_URL = API_BASE_URL.replace(':5000', ':3000');
-
-// You can also use environment variables for production:
-// export const WEB_APP_BASE_URL = process.env.EXPO_PUBLIC_WEB_APP_URL || API_BASE_URL.replace(':5000', ':3000');
+// Use Vercel URL for production, localhost:3000 for development
+export const WEB_APP_BASE_URL = API_BASE_URL.includes('localhost') 
+  ? API_BASE_URL.replace(':5000', ':3000')
+  : 'https://justice-connect-delta.vercel.app';
 
 export const getWebViewUrl = (path: string) => {
   // إضافة query parameter لإخفاء الـ header/nav

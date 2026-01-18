@@ -50,13 +50,13 @@
     },
     "extra": {
       "router": {},
-      "eas": {
-        "projectId": "c0fe9e34-f06b-4a30-9db3-8b2ec1831741"
-      },
       "EXPO_PUBLIC_SUPABASE_URL": "https://nxhsvwgulpqxuerskohx.supabase.co",
       "EXPO_PUBLIC_SUPABASE_ANON_KEY": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im54aHN2d2d1bHBxeHVlcnNrb2h4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NTk0ODUzNzUsImV4cCI6MjA3NTA2MTM3NX0.j65DSA55TF__j9sxMqIHTBVHg96uqMPdSNvpe76Uaeg",
       "EXPO_PUBLIC_API_URL": "https://justice-connect-mobile.onrender.com",
-      "EXPO_PUBLIC_FRONTEND_URL": "https://justice-connect-delta.vercel.app"
+      "EXPO_PUBLIC_FRONTEND_URL": "https://justice-connect-delta.vercel.app",
+      "eas": {
+        "projectId": "f2ca5fb8-e46d-408b-a828-7c708cd23e63"
+      }
     },
     "owner": "adam1080"
   }

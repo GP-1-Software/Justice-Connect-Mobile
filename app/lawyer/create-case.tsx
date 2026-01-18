@@ -1,8 +1,8 @@
 import WebViewScreen from '@/components/WebViewScreen';
-import { FRONTEND_URL } from '@/utils/apiConfig';
+import { LAWYER_ROUTES, getWebViewUrl } from '@/config/webview.config';
 
 export default function LawyerCreateCase() {
-  const webUrl = FRONTEND_URL + '/lawyer/file-case?mobile=true&hideNav=true';
+  const webUrl = getWebViewUrl(LAWYER_ROUTES.FILE_CASE);
   
   return <WebViewScreen url={webUrl} title="تقديم دعوى جديدة" showHeader={false} />;
 }

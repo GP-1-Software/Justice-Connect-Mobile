@@ -9,16 +9,16 @@ import { useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import React, { useEffect, useState } from 'react';
 import {
-  Animated,
-  Dimensions,
-  Modal,
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  View,
+    Animated,
+    Dimensions,
+    Modal,
+    Platform,
+    Pressable,
+    ScrollView,
+    StyleSheet,
+    Text,
+    TouchableOpacity,
+    View,
 } from 'react-native';
 
 const { width } = Dimensions.get('window');
@@ -271,7 +271,7 @@ export default function ClientDashboard() {
       icon: 'book',
       title: 'التشريعات',
       gradient: ['#10b981', '#059669'],
-      route: 'legislation',
+      route: '/client/legislation',
     },
   ];
 
@@ -281,13 +281,12 @@ export default function ClientDashboard() {
     { icon: 'person', title: 'الملف الشخصي', route: '/client/profile' },
     { icon: 'calendar', title: 'مواعيدي', route: '/client/appointments' },
     { icon: 'briefcase', title: 'قضاياي', route: '/client/cases' },
-    { icon: 'document-text', title: 'الفواتير', route: 'invoices' },
-    { icon: 'receipt', title: 'رسوم المحكمة', route: 'court-fees' },
+    { icon: 'receipt', title: 'الفواتير والرسوم', route: '/client/invoices' },
     { icon: 'search', title: 'البحث عن محامين / حجز مواعيد', route: '/client/search-lawyers' },
-    { icon: 'chatbubbles', title: 'الرسائل', route: 'messages' },
-    { icon: 'notifications', title: 'الإشعارات', route: 'notifications' },
+    { icon: 'chatbubbles', title: 'الرسائل', route: '/client/messages' },
+    { icon: 'notifications', title: 'الإشعارات', route: '/client/notifications' },
     { icon: 'hardware-chip', title: 'المساعد الذكي', route: '/client/justice-ai' },
-    { icon: 'book', title: 'التشريعات', route: 'legislation' },
+    { icon: 'book', title: 'التشريعات', route: '/client/legislation' },
     { icon: 'help-circle', title: 'الدعم الفني', route: '/client/support' },
     { icon: 'settings', title: 'الإعدادات', route: '/client/settings' },
     { icon: 'log-out', title: 'تسجيل الخروج', route: 'logout', highlight: true },

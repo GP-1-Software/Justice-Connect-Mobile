@@ -2,7 +2,9 @@ import WebViewScreen from '@/components/WebViewScreen';
 import { FRONTEND_URL } from '@/utils/apiConfig';
 
 export default function AdminUsers() {
-  const webUrl = FRONTEND_URL + '/admin/users?mobile=true';
+  // Add timestamp to prevent caching issues
+  const timestamp = Date.now();
+  const webUrl = `${FRONTEND_URL}/admin/users?mobile=true&t=${timestamp}`;
   
   return (
     <WebViewScreen 

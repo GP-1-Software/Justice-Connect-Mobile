@@ -1,3 +1,4 @@
+import { useTheme } from "@/contexts/ThemeContext";
 import { supabase } from "@/lib/supabase";
 import {
   Cairo_400Regular,
@@ -24,8 +25,6 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
-import { useTheme } from "@/contexts/ThemeContext";
-import { useTheme } from "@/contexts/ThemeContext";
 
 const cities = [
   "رام الله والبيرة",
@@ -157,12 +156,10 @@ export default function FileCaseNative() {
           setLawyer(lawyerData);
         }
 
-        // Check for linked case parameters
         if (params.caseId && params.clientId) {
           setIsLinkedCase(true);
           setLinkedCaseTitle((params.title as string) || "قضية مرتبطة");
 
-          // Auto-fill case type if provided
           if (params.caseType) {
             setFormData((prev) => ({
               ...prev,
@@ -170,7 +167,6 @@ export default function FileCaseNative() {
             }));
           }
 
-          // Auto-fill case subject if description provided
           if (params.description) {
             setFormData((prev) => ({
               ...prev,
@@ -178,7 +174,6 @@ export default function FileCaseNative() {
             }));
           }
 
-          // Load client data from Supabase
           const { data: clientData, error } = await supabase
             .from("clients")
             .select("*")
@@ -279,9 +274,9 @@ export default function FileCaseNative() {
         Constants.expoConfig?.extra?.EXPO_PUBLIC_API_URL ||
         "https://justice-connect-mobile.onrender.com";
 
-      // Prepare clean data object
+      // Prepare clean data - same format as web
       const submitData = {
-        lawyerId: lawyer.lawyer_id || lawyer.user_id,
+        lawyerId: lawyer.lawyer_id || lawyer.user_id || lawyer.id,
         selectedCourt,
         city: formData.city,
         courtType: formData.courtType,
@@ -294,6 +289,8 @@ export default function FileCaseNative() {
         plaintiffName: formData.plaintiffName,
         plaintiffId: formData.plaintiffId,
         plaintiffNationality: formData.plaintiffNationality,
+        plaintiffCapacity: formData.plaintiffCapacity,
+        plaintiffRepresentative: formData.plaintiffRepresentative,
         plaintiffAddress: formData.plaintiffAddress,
         plaintiffPhone: formData.plaintiffPhone,
         plaintiffEmail: formData.plaintiffEmail,
@@ -304,10 +301,14 @@ export default function FileCaseNative() {
         defendantAddress: formData.defendantAddress,
         declaration: formData.declaration,
         attachments: [],
-        linkedCaseId: isLinkedCase ? params.caseId : null,
+        ...(isLinkedCase && {
+          caseId: params.caseId,
+          clientId: params.clientId,
+        }),
       };
 
-      // Submit filing to API
+      console.log("Submitting data:", submitData);
+
       const response = await fetch(`${apiUrl}/api/court-clerk/submit-filing`, {
         method: "POST",
         headers: {
@@ -317,16 +318,16 @@ export default function FileCaseNative() {
         body: JSON.stringify(submitData),
       });
 
+      const responseText = await response.text();
+      console.log("Response status:", response.status);
+      console.log("Response text:", responseText);
+
       if (response.ok) {
-        Alert.alert(
-          "نجاح",
-          "تم تقديم اللائحة بنجاح ✅\n\nسيتم مراجعتها من قبل موظف المحكمة",
-          [{ text: "حسناً", onPress: () => router.back() }],
-        );
+        Alert.alert("نجاح", "تم تقديم اللائحة بنجاح إلى قلم المحكمة ✅", [
+          { text: "حسناً", onPress: () => router.back() },
+        ]);
       } else {
-        const errorText = await response.text();
-        console.error("Server response:", errorText);
-        throw new Error("فشل التقديم");
+        throw new Error(`فشل التقديم: ${response.status} - ${responseText}`);
       }
     } catch (error: any) {
       console.error("Submit error:", error);
@@ -343,8 +344,8 @@ export default function FileCaseNative() {
   }
 
   return (
-    <ScrollView 
-      style={[styles.container, { backgroundColor: colors.background }]} 
+    <ScrollView
+      style={[styles.container, { backgroundColor: colors.background }]}
       contentContainerStyle={styles.contentContainer}
     >
       {/* Header */}
@@ -362,18 +363,32 @@ export default function FileCaseNative() {
 
       {/* Linked Case Banner */}
       {isLinkedCase && (
-        <View style={styles.linkedBanner}>
+        <View
+          style={[
+            styles.linkedBanner,
+            { backgroundColor: isDark ? "#065f4620" : "#dbeafe" },
+          ]}
+        >
           <Ionicons name="link" size={20} color="#3b82f6" />
           <View style={styles.linkedTextContainer}>
             <Text
-              style={[styles.linkedTitle, { fontFamily: "Cairo_600SemiBold" }]}
+              style={[
+                styles.linkedTitle,
+                {
+                  fontFamily: "Cairo_600SemiBold",
+                  color: isDark ? "#60a5fa" : "#1e40af",
+                },
+              ]}
             >
               مرتبطة بقضية: {linkedCaseTitle}
             </Text>
             <Text
               style={[
                 styles.linkedSubtitle,
-                { fontFamily: "Cairo_400Regular" },
+                {
+                  fontFamily: "Cairo_400Regular",
+                  color: isDark ? "#3b82f6" : "#60a5fa",
+                },
               ]}
             >
               تم تعبئة بعض البيانات تلقائياً من القضية الأصلية
@@ -384,26 +399,46 @@ export default function FileCaseNative() {
 
       <View style={styles.formContainer}>
         {/* 1. بيانات المحكمة */}
-        <View style={styles.section}>
+        <View style={[styles.section, { backgroundColor: colors.card }]}>
           <View style={styles.sectionHeader}>
-            <Ionicons name="business" size={20} color="#1e3a8a" />
+            <Ionicons name="business" size={20} color="#3b82f6" />
             <Text
-              style={[styles.sectionTitle, { fontFamily: "Cairo_700Bold" }]}
+              style={[
+                styles.sectionTitle,
+                {
+                  fontFamily: "Cairo_700Bold",
+                  color: isDark ? "#60a5fa" : "#1e3a8a",
+                },
+              ]}
             >
               1. بيانات المحكمة المختصة
             </Text>
           </View>
 
-          <Text style={[styles.label, { fontFamily: "Cairo_600SemiBold" }]}>
+          <Text
+            style={[
+              styles.label,
+              { fontFamily: "Cairo_600SemiBold", color: colors.text },
+            ]}
+          >
             المحافظة / المدينة <Text style={styles.required}>*</Text>
           </Text>
-          <View style={styles.pickerContainer}>
+          <View
+            style={[
+              styles.pickerContainer,
+              {
+                backgroundColor: colors.background,
+                borderColor: isDark ? "#4b5563" : "#d1d5db",
+              },
+            ]}
+          >
             <Picker
               selectedValue={formData.city}
               onValueChange={(value) =>
                 setFormData({ ...formData, city: value })
               }
-              style={[styles.picker, { fontFamily: "Cairo_400Regular" }]}
+              style={[styles.picker, { color: colors.text }]}
+              dropdownIconColor={colors.text}
             >
               <Picker.Item label="-- اختر المدينة --" value="" />
               {cities.map((city) => (
@@ -412,16 +447,30 @@ export default function FileCaseNative() {
             </Picker>
           </View>
 
-          <Text style={[styles.label, { fontFamily: "Cairo_600SemiBold" }]}>
+          <Text
+            style={[
+              styles.label,
+              { fontFamily: "Cairo_600SemiBold", color: colors.text },
+            ]}
+          >
             نوع المحكمة <Text style={styles.required}>*</Text>
           </Text>
-          <View style={styles.pickerContainer}>
+          <View
+            style={[
+              styles.pickerContainer,
+              {
+                backgroundColor: colors.background,
+                borderColor: isDark ? "#4b5563" : "#d1d5db",
+              },
+            ]}
+          >
             <Picker
               selectedValue={formData.courtType}
               onValueChange={(value) =>
                 setFormData({ ...formData, courtType: value })
               }
-              style={[styles.picker, { fontFamily: "Cairo_400Regular" }]}
+              style={[styles.picker, { color: colors.text }]}
+              dropdownIconColor={colors.text}
             >
               <Picker.Item label="-- اختر نوع المحكمة --" value="" />
               {courtTypes.map((type) => (
@@ -444,33 +493,58 @@ export default function FileCaseNative() {
                   : styles.courtDefault,
             ]}
           >
-            <Text style={[styles.courtText, { fontFamily: "Cairo_700Bold" }]}>
+            <Text
+              style={[
+                styles.courtText,
+                { fontFamily: "Cairo_700Bold", color: colors.text },
+              ]}
+            >
               {selectedCourt}
             </Text>
           </View>
         </View>
 
         {/* 2. نوع اللائحة */}
-        <View style={styles.section}>
+        <View style={[styles.section, { backgroundColor: colors.card }]}>
           <View style={styles.sectionHeader}>
-            <Ionicons name="document-text" size={20} color="#1e3a8a" />
+            <Ionicons name="document-text" size={20} color="#3b82f6" />
             <Text
-              style={[styles.sectionTitle, { fontFamily: "Cairo_700Bold" }]}
+              style={[
+                styles.sectionTitle,
+                {
+                  fontFamily: "Cairo_700Bold",
+                  color: isDark ? "#60a5fa" : "#1e3a8a",
+                },
+              ]}
             >
               2. نوع اللائحة وبيانات الدعوى
             </Text>
           </View>
 
-          <Text style={[styles.label, { fontFamily: "Cairo_600SemiBold" }]}>
+          <Text
+            style={[
+              styles.label,
+              { fontFamily: "Cairo_600SemiBold", color: colors.text },
+            ]}
+          >
             نوع اللائحة القانونية <Text style={styles.required}>*</Text>
           </Text>
-          <View style={styles.pickerContainer}>
+          <View
+            style={[
+              styles.pickerContainer,
+              {
+                backgroundColor: colors.background,
+                borderColor: isDark ? "#4b5563" : "#d1d5db",
+              },
+            ]}
+          >
             <Picker
               selectedValue={formData.filingType}
               onValueChange={(value) =>
                 setFormData({ ...formData, filingType: value })
               }
-              style={[styles.picker, { fontFamily: "Cairo_400Regular" }]}
+              style={[styles.picker, { color: colors.text }]}
+              dropdownIconColor={colors.text}
             >
               <Picker.Item label="-- اختر نوع اللائحة --" value="" />
               {filingTypes.map((type) => (
@@ -483,16 +557,30 @@ export default function FileCaseNative() {
             </Picker>
           </View>
 
-          <Text style={[styles.label, { fontFamily: "Cairo_600SemiBold" }]}>
+          <Text
+            style={[
+              styles.label,
+              { fontFamily: "Cairo_600SemiBold", color: colors.text },
+            ]}
+          >
             نوع الدعوى <Text style={styles.required}>*</Text>
           </Text>
-          <View style={styles.pickerContainer}>
+          <View
+            style={[
+              styles.pickerContainer,
+              {
+                backgroundColor: colors.background,
+                borderColor: isDark ? "#4b5563" : "#d1d5db",
+              },
+            ]}
+          >
             <Picker
               selectedValue={formData.caseType}
               onValueChange={(value) =>
                 setFormData({ ...formData, caseType: value })
               }
-              style={[styles.picker, { fontFamily: "Cairo_400Regular" }]}
+              style={[styles.picker, { color: colors.text }]}
+              dropdownIconColor={colors.text}
             >
               <Picker.Item label="-- اختر نوع الدعوى --" value="" />
               {caseTypes.map((type) => (
@@ -502,16 +590,22 @@ export default function FileCaseNative() {
           </View>
 
           <TouchableOpacity
-            style={styles.toggleButton}
+            style={[
+              styles.toggleButton,
+              { backgroundColor: isDark ? "#374151" : "#f3f4f6" },
+            ]}
             onPress={() => setShowAdditionalInfo(!showAdditionalInfo)}
           >
             <Ionicons
               name={showAdditionalInfo ? "chevron-up" : "chevron-down"}
               size={20}
-              color="#4b5563"
+              color={colors.text}
             />
             <Text
-              style={[styles.toggleText, { fontFamily: "Cairo_600SemiBold" }]}
+              style={[
+                styles.toggleText,
+                { fontFamily: "Cairo_600SemiBold", color: colors.text },
+              ]}
             >
               {showAdditionalInfo
                 ? "إخفاء المعلومات الإضافية"
@@ -521,12 +615,26 @@ export default function FileCaseNative() {
 
           {showAdditionalInfo && (
             <View>
-              <Text style={[styles.label, { fontFamily: "Cairo_600SemiBold" }]}>
+              <Text
+                style={[
+                  styles.label,
+                  { fontFamily: "Cairo_600SemiBold", color: colors.text },
+                ]}
+              >
                 قيمة الدعوى بالشيكل (اختياري)
               </Text>
               <TextInput
-                style={[styles.input, { fontFamily: "Cairo_400Regular" }]}
+                style={[
+                  styles.input,
+                  {
+                    fontFamily: "Cairo_400Regular",
+                    backgroundColor: colors.background,
+                    borderColor: isDark ? "#4b5563" : "#d1d5db",
+                    color: colors.text,
+                  },
+                ]}
                 placeholder="مثلاً: 75000"
+                placeholderTextColor={isDark ? "#9ca3af" : "#6b7280"}
                 value={formData.claimValue}
                 onChangeText={(value) =>
                   setFormData({ ...formData, claimValue: value })
@@ -534,7 +642,12 @@ export default function FileCaseNative() {
                 keyboardType="numeric"
               />
               {formData.claimValue && parseFloat(formData.claimValue) > 0 && (
-                <View style={styles.feeHint}>
+                <View
+                  style={[
+                    styles.feeHint,
+                    { backgroundColor: isDark ? "#1e3a8a20" : "#eff6ff" },
+                  ]}
+                >
                   <Ionicons
                     name="information-circle"
                     size={16}
@@ -543,7 +656,10 @@ export default function FileCaseNative() {
                   <Text
                     style={[
                       styles.feeHintText,
-                      { fontFamily: "Cairo_400Regular" },
+                      {
+                        fontFamily: "Cairo_400Regular",
+                        color: isDark ? "#60a5fa" : "#1e40af",
+                      },
                     ]}
                   >
                     الرسوم التقريبية:{" "}
@@ -553,12 +669,26 @@ export default function FileCaseNative() {
                 </View>
               )}
 
-              <Text style={[styles.label, { fontFamily: "Cairo_600SemiBold" }]}>
+              <Text
+                style={[
+                  styles.label,
+                  { fontFamily: "Cairo_600SemiBold", color: colors.text },
+                ]}
+              >
                 طبيعة العلاقة بين الأطراف
               </Text>
               <TextInput
-                style={[styles.input, { fontFamily: "Cairo_400Regular" }]}
+                style={[
+                  styles.input,
+                  {
+                    fontFamily: "Cairo_400Regular",
+                    backgroundColor: colors.background,
+                    borderColor: isDark ? "#4b5563" : "#d1d5db",
+                    color: colors.text,
+                  },
+                ]}
                 placeholder="مثلاً: مالك / مستأجر"
+                placeholderTextColor={isDark ? "#9ca3af" : "#6b7280"}
                 value={formData.relationship}
                 onChangeText={(value) =>
                   setFormData({ ...formData, relationship: value })
@@ -567,12 +697,26 @@ export default function FileCaseNative() {
             </View>
           )}
 
-          <Text style={[styles.label, { fontFamily: "Cairo_600SemiBold" }]}>
+          <Text
+            style={[
+              styles.label,
+              { fontFamily: "Cairo_600SemiBold", color: colors.text },
+            ]}
+          >
             موضوع الدعوى باختصار <Text style={styles.required}>*</Text>
           </Text>
           <TextInput
-            style={[styles.textArea, { fontFamily: "Cairo_400Regular" }]}
+            style={[
+              styles.textArea,
+              {
+                fontFamily: "Cairo_400Regular",
+                backgroundColor: colors.background,
+                borderColor: isDark ? "#4b5563" : "#d1d5db",
+                color: colors.text,
+              },
+            ]}
             placeholder="مثلاً: فسخ عقد بيع + تعويض مادي..."
+            placeholderTextColor={isDark ? "#9ca3af" : "#6b7280"}
             value={formData.caseSubject}
             onChangeText={(value) =>
               setFormData({ ...formData, caseSubject: value })
@@ -581,12 +725,26 @@ export default function FileCaseNative() {
             numberOfLines={3}
           />
 
-          <Text style={[styles.label, { fontFamily: "Cairo_600SemiBold" }]}>
+          <Text
+            style={[
+              styles.label,
+              { fontFamily: "Cairo_600SemiBold", color: colors.text },
+            ]}
+          >
             الطلبات القانونية <Text style={styles.required}>*</Text>
           </Text>
           <TextInput
-            style={[styles.textArea, { fontFamily: "Cairo_400Regular" }]}
+            style={[
+              styles.textArea,
+              {
+                fontFamily: "Cairo_400Regular",
+                backgroundColor: colors.background,
+                borderColor: isDark ? "#4b5563" : "#d1d5db",
+                color: colors.text,
+              },
+            ]}
             placeholder="1) إلزام المدعى عليه بدفع مبلغ ... 2) الرسوم والمصاريف..."
+            placeholderTextColor={isDark ? "#9ca3af" : "#6b7280"}
             value={formData.legalRequests}
             onChangeText={(value) =>
               setFormData({ ...formData, legalRequests: value })
@@ -597,33 +755,66 @@ export default function FileCaseNative() {
         </View>
 
         {/* 3. بيانات المدعي */}
-        <View style={styles.section}>
+        <View style={[styles.section, { backgroundColor: colors.card }]}>
           <View style={styles.sectionHeader}>
-            <Ionicons name="person" size={20} color="#1e3a8a" />
+            <Ionicons name="person" size={20} color="#3b82f6" />
             <Text
-              style={[styles.sectionTitle, { fontFamily: "Cairo_700Bold" }]}
+              style={[
+                styles.sectionTitle,
+                {
+                  fontFamily: "Cairo_700Bold",
+                  color: isDark ? "#60a5fa" : "#1e3a8a",
+                },
+              ]}
             >
               3. بيانات المدعي (الموكل)
             </Text>
           </View>
 
-          <Text style={[styles.label, { fontFamily: "Cairo_600SemiBold" }]}>
+          <Text
+            style={[
+              styles.label,
+              { fontFamily: "Cairo_600SemiBold", color: colors.text },
+            ]}
+          >
             الاسم الرباعي <Text style={styles.required}>*</Text>
           </Text>
           <TextInput
-            style={[styles.input, { fontFamily: "Cairo_400Regular" }]}
+            style={[
+              styles.input,
+              {
+                fontFamily: "Cairo_400Regular",
+                backgroundColor: colors.background,
+                borderColor: isDark ? "#4b5563" : "#d1d5db",
+                color: colors.text,
+              },
+            ]}
             value={formData.plaintiffName}
             onChangeText={(value) =>
               setFormData({ ...formData, plaintiffName: value })
             }
           />
 
-          <Text style={[styles.label, { fontFamily: "Cairo_600SemiBold" }]}>
+          <Text
+            style={[
+              styles.label,
+              { fontFamily: "Cairo_600SemiBold", color: colors.text },
+            ]}
+          >
             رقم الهوية
           </Text>
           <TextInput
-            style={[styles.input, { fontFamily: "Cairo_400Regular" }]}
+            style={[
+              styles.input,
+              {
+                fontFamily: "Cairo_400Regular",
+                backgroundColor: colors.background,
+                borderColor: isDark ? "#4b5563" : "#d1d5db",
+                color: colors.text,
+              },
+            ]}
             placeholder="123456789"
+            placeholderTextColor={isDark ? "#9ca3af" : "#6b7280"}
             value={formData.plaintiffId}
             onChangeText={(value) =>
               setFormData({ ...formData, plaintiffId: value })
@@ -632,12 +823,26 @@ export default function FileCaseNative() {
             keyboardType="numeric"
           />
 
-          <Text style={[styles.label, { fontFamily: "Cairo_600SemiBold" }]}>
+          <Text
+            style={[
+              styles.label,
+              { fontFamily: "Cairo_600SemiBold", color: colors.text },
+            ]}
+          >
             رقم الجوال <Text style={styles.required}>*</Text>
           </Text>
           <TextInput
-            style={[styles.input, { fontFamily: "Cairo_400Regular" }]}
+            style={[
+              styles.input,
+              {
+                fontFamily: "Cairo_400Regular",
+                backgroundColor: colors.background,
+                borderColor: isDark ? "#4b5563" : "#d1d5db",
+                color: colors.text,
+              },
+            ]}
             placeholder="0599123456"
+            placeholderTextColor={isDark ? "#9ca3af" : "#6b7280"}
             value={formData.plaintiffPhone}
             onChangeText={(value) =>
               setFormData({ ...formData, plaintiffPhone: value })
@@ -645,11 +850,24 @@ export default function FileCaseNative() {
             keyboardType="phone-pad"
           />
 
-          <Text style={[styles.label, { fontFamily: "Cairo_600SemiBold" }]}>
+          <Text
+            style={[
+              styles.label,
+              { fontFamily: "Cairo_600SemiBold", color: colors.text },
+            ]}
+          >
             البريد الإلكتروني
           </Text>
           <TextInput
-            style={[styles.input, { fontFamily: "Cairo_400Regular" }]}
+            style={[
+              styles.input,
+              {
+                fontFamily: "Cairo_400Regular",
+                backgroundColor: colors.background,
+                borderColor: isDark ? "#4b5563" : "#d1d5db",
+                color: colors.text,
+              },
+            ]}
             value={formData.plaintiffEmail}
             onChangeText={(value) =>
               setFormData({ ...formData, plaintiffEmail: value })
@@ -665,7 +883,10 @@ export default function FileCaseNative() {
               }
             />
             <Text
-              style={[styles.checkboxLabel, { fontFamily: "Cairo_400Regular" }]}
+              style={[
+                styles.checkboxLabel,
+                { fontFamily: "Cairo_400Regular", color: colors.text },
+              ]}
             >
               أوافق على استلام إشعارات إلكترونية
             </Text>
@@ -673,26 +894,46 @@ export default function FileCaseNative() {
         </View>
 
         {/* 4. بيانات المدعى عليه */}
-        <View style={styles.section}>
+        <View style={[styles.section, { backgroundColor: colors.card }]}>
           <View style={styles.sectionHeader}>
-            <Ionicons name="people" size={20} color="#1e3a8a" />
+            <Ionicons name="people" size={20} color="#3b82f6" />
             <Text
-              style={[styles.sectionTitle, { fontFamily: "Cairo_700Bold" }]}
+              style={[
+                styles.sectionTitle,
+                {
+                  fontFamily: "Cairo_700Bold",
+                  color: isDark ? "#60a5fa" : "#1e3a8a",
+                },
+              ]}
             >
               4. بيانات المدعى عليه
             </Text>
           </View>
 
-          <Text style={[styles.label, { fontFamily: "Cairo_600SemiBold" }]}>
+          <Text
+            style={[
+              styles.label,
+              { fontFamily: "Cairo_600SemiBold", color: colors.text },
+            ]}
+          >
             نوع الشخص المدعى عليه <Text style={styles.required}>*</Text>
           </Text>
-          <View style={styles.pickerContainer}>
+          <View
+            style={[
+              styles.pickerContainer,
+              {
+                backgroundColor: colors.background,
+                borderColor: isDark ? "#4b5563" : "#d1d5db",
+              },
+            ]}
+          >
             <Picker
               selectedValue={formData.defendantType}
               onValueChange={(value) =>
                 setFormData({ ...formData, defendantType: value })
               }
-              style={[styles.picker, { fontFamily: "Cairo_400Regular" }]}
+              style={[styles.picker, { color: colors.text }]}
+              dropdownIconColor={colors.text}
             >
               <Picker.Item label="-- اختر نوع الشخص --" value="" />
               <Picker.Item label="فرد (شخص طبيعي)" value="individual" />
@@ -700,23 +941,50 @@ export default function FileCaseNative() {
             </Picker>
           </View>
 
-          <Text style={[styles.label, { fontFamily: "Cairo_600SemiBold" }]}>
+          <Text
+            style={[
+              styles.label,
+              { fontFamily: "Cairo_600SemiBold", color: colors.text },
+            ]}
+          >
             الاسم الرباعي أو اسم الشركة <Text style={styles.required}>*</Text>
           </Text>
           <TextInput
-            style={[styles.input, { fontFamily: "Cairo_400Regular" }]}
+            style={[
+              styles.input,
+              {
+                fontFamily: "Cairo_400Regular",
+                backgroundColor: colors.background,
+                borderColor: isDark ? "#4b5563" : "#d1d5db",
+                color: colors.text,
+              },
+            ]}
             value={formData.defendantName}
             onChangeText={(value) =>
               setFormData({ ...formData, defendantName: value })
             }
           />
 
-          <Text style={[styles.label, { fontFamily: "Cairo_600SemiBold" }]}>
+          <Text
+            style={[
+              styles.label,
+              { fontFamily: "Cairo_600SemiBold", color: colors.text },
+            ]}
+          >
             عنوان المدعى عليه <Text style={styles.required}>*</Text>
           </Text>
           <TextInput
-            style={[styles.input, { fontFamily: "Cairo_400Regular" }]}
+            style={[
+              styles.input,
+              {
+                fontFamily: "Cairo_400Regular",
+                backgroundColor: colors.background,
+                borderColor: isDark ? "#4b5563" : "#d1d5db",
+                color: colors.text,
+              },
+            ]}
             placeholder="مدينة - حي - شارع"
+            placeholderTextColor={isDark ? "#9ca3af" : "#6b7280"}
             value={formData.defendantAddress}
             onChangeText={(value) =>
               setFormData({ ...formData, defendantAddress: value })
@@ -725,35 +993,59 @@ export default function FileCaseNative() {
         </View>
 
         {/* 5. المرفقات */}
-        <View style={styles.section}>
+        <View style={[styles.section, { backgroundColor: colors.card }]}>
           <View style={styles.sectionHeader}>
-            <Ionicons name="cloud-upload" size={20} color="#1e3a8a" />
+            <Ionicons name="cloud-upload" size={20} color="#3b82f6" />
             <Text
-              style={[styles.sectionTitle, { fontFamily: "Cairo_700Bold" }]}
+              style={[
+                styles.sectionTitle,
+                {
+                  fontFamily: "Cairo_700Bold",
+                  color: isDark ? "#60a5fa" : "#1e3a8a",
+                },
+              ]}
             >
               5. رفع المرفقات
             </Text>
           </View>
 
           <TouchableOpacity
-            style={styles.uploadButton}
+            style={[
+              styles.uploadButton,
+              {
+                backgroundColor: isDark ? "#1e3a8a20" : "#eff6ff",
+                borderColor: "#3b82f6",
+              },
+            ]}
             onPress={handlePickDocument}
           >
             <Ionicons name="document-attach" size={40} color="#3b82f6" />
             <Text
-              style={[styles.uploadText, { fontFamily: "Cairo_600SemiBold" }]}
+              style={[
+                styles.uploadText,
+                {
+                  fontFamily: "Cairo_600SemiBold",
+                  color: isDark ? "#60a5fa" : "#1e40af",
+                },
+              ]}
             >
               اضغط لاختيار الملفات
             </Text>
           </TouchableOpacity>
 
           {attachments.map((file, index) => (
-            <View key={index} style={styles.attachmentItem}>
+            <View
+              key={index}
+              style={[
+                styles.attachmentItem,
+                { backgroundColor: isDark ? "#374151" : "#f3f4f6" },
+              ]}
+            >
               <Ionicons name="document" size={20} color="#3b82f6" />
               <Text
                 style={[
                   styles.attachmentName,
-                  { fontFamily: "Cairo_400Regular" },
+                  { fontFamily: "Cairo_400Regular", color: colors.text },
                 ]}
               >
                 {file.name}
@@ -766,11 +1058,17 @@ export default function FileCaseNative() {
         </View>
 
         {/* 6. الإقرار */}
-        <View style={styles.section}>
+        <View style={[styles.section, { backgroundColor: colors.card }]}>
           <View style={styles.sectionHeader}>
-            <Ionicons name="checkmark-circle" size={20} color="#1e3a8a" />
+            <Ionicons name="checkmark-circle" size={20} color="#3b82f6" />
             <Text
-              style={[styles.sectionTitle, { fontFamily: "Cairo_700Bold" }]}
+              style={[
+                styles.sectionTitle,
+                {
+                  fontFamily: "Cairo_700Bold",
+                  color: isDark ? "#60a5fa" : "#1e3a8a",
+                },
+              ]}
             >
               6. الإقرار والموافقة
             </Text>
@@ -786,7 +1084,7 @@ export default function FileCaseNative() {
             <Text
               style={[
                 styles.declarationText,
-                { fontFamily: "Cairo_400Regular" },
+                { fontFamily: "Cairo_400Regular", color: colors.text },
               ]}
             >
               أقر بأن جميع البيانات الواردة أعلاه صحيحة، وأن المرفقات مطابقة
@@ -822,7 +1120,6 @@ export default function FileCaseNative() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#f8fafc",
   },
   contentContainer: {
     paddingBottom: 40,
@@ -845,7 +1142,6 @@ const styles = StyleSheet.create({
   linkedBanner: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#dbeafe",
     padding: 16,
     marginHorizontal: 16,
     marginTop: 16,
@@ -859,18 +1155,15 @@ const styles = StyleSheet.create({
   },
   linkedTitle: {
     fontSize: 14,
-    color: "#1e40af",
   },
   linkedSubtitle: {
     fontSize: 12,
-    color: "#60a5fa",
     marginTop: 4,
   },
   formContainer: {
     padding: 16,
   },
   section: {
-    backgroundColor: "white",
     borderRadius: 12,
     padding: 16,
     marginBottom: 16,
@@ -890,12 +1183,10 @@ const styles = StyleSheet.create({
   },
   sectionTitle: {
     fontSize: 18,
-    color: "#1e3a8a",
     marginLeft: 8,
   },
   label: {
     fontSize: 14,
-    color: "#374151",
     marginBottom: 8,
     marginTop: 12,
   },
@@ -904,16 +1195,13 @@ const styles = StyleSheet.create({
   },
   input: {
     borderWidth: 2,
-    borderColor: "#d1d5db",
     borderRadius: 8,
     padding: 12,
     fontSize: 14,
     textAlign: "right",
-    backgroundColor: "white",
   },
   textArea: {
     borderWidth: 2,
-    borderColor: "#d1d5db",
     borderRadius: 8,
     padding: 12,
     fontSize: 14,
@@ -923,7 +1211,6 @@ const styles = StyleSheet.create({
   },
   pickerContainer: {
     borderWidth: 2,
-    borderColor: "#d1d5db",
     borderRadius: 8,
     overflow: "hidden",
   },
@@ -953,26 +1240,22 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     padding: 12,
-    backgroundColor: "#f3f4f6",
     borderRadius: 8,
     marginTop: 12,
   },
   toggleText: {
     fontSize: 14,
-    color: "#4b5563",
     marginLeft: 8,
   },
   feeHint: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#eff6ff",
     padding: 12,
     borderRadius: 8,
     marginTop: 8,
   },
   feeHintText: {
     fontSize: 12,
-    color: "#1e40af",
     marginLeft: 8,
   },
   checkboxContainer: {
@@ -982,42 +1265,35 @@ const styles = StyleSheet.create({
   },
   checkboxLabel: {
     fontSize: 12,
-    color: "#6b7280",
     marginLeft: 8,
     flex: 1,
   },
   declarationText: {
     fontSize: 14,
-    color: "#374151",
     marginLeft: 8,
     flex: 1,
   },
   uploadButton: {
     borderWidth: 2,
-    borderColor: "#3b82f6",
     borderStyle: "dashed",
     borderRadius: 8,
     padding: 24,
     alignItems: "center",
-    backgroundColor: "#eff6ff",
   },
   uploadText: {
     fontSize: 14,
-    color: "#1e40af",
     marginTop: 8,
   },
   attachmentItem: {
     flexDirection: "row",
     alignItems: "center",
     padding: 12,
-    backgroundColor: "#f3f4f6",
     borderRadius: 8,
     marginTop: 8,
   },
   attachmentName: {
     flex: 1,
     fontSize: 12,
-    color: "#374151",
     marginLeft: 8,
   },
   submitButton: {

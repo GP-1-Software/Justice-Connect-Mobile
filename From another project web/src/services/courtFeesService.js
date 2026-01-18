@@ -3,7 +3,7 @@
 
 import { supabase } from '../supabaseClient';
 
-const API_BASE = `${import.meta.env.VITE_API_BASE_URL || 'https://justice-connect-mobile.onrender.com'}/api/court-clerk/public`;
+const API_BASE = 'https://justice-connect-mobile.onrender.com/api/court-clerk/public';
 
 /**
  * Get all court fees for a client

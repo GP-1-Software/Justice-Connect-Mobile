@@ -3,26 +3,27 @@
 // Header موحد لجميع صفحات قلم المحكمة
 // ============================================
 
+import React, { useState, useEffect, useRef } from 'react';
+import { useNavigate, useLocation } from 'react-router-dom';
 import {
     Bell,
-    Building2,
-    Calendar,
-    ChevronDown,
-    FileText,
-    FolderOpen,
-    Gavel,
+    Moon,
+    Sun,
+    Menu,
+    X,
     Home,
     Inbox,
-    LogOut,
-    Menu,
-    Moon,
+    FileText,
+    Calendar,
     Scale,
+    Users,
     Settings,
-    Sun,
-    X
+    LogOut,
+    ChevronDown,
+    Gavel,
+    FolderOpen,
+    Building2
 } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
 import { supabase } from '../../supabaseClient';
 import { getAuthHeaders } from '../../utils/authHelpers';
 import RoleSwitcher from '../RoleSwitcher';
@@ -75,7 +76,7 @@ const CourtClerkHeader = ({ title, subtitle }) => {
     useEffect(() => {
         const fetchAssignedCourt = async () => {
             try {
-                const response = await fetch(`${import.meta.env.VITE_API_BASE_URL || 'https://justice-connect-mobile.onrender.com'}/api/court-clerk/my-courts`, {
+                const response = await fetch('https://justice-connect-mobile.onrender.com/api/court-clerk/my-courts', {
                     headers: getAuthHeaders()
                 });
                 if (response.ok) {

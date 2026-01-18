@@ -29,12 +29,15 @@ export const CLIENT_ROUTES = {
   COURT_FEES: '/client/court-fees',
 };
 
-// Lawyer routes (if needed)
+// Lawyer routes
 export const LAWYER_ROUTES = {
   DASHBOARD: '/lawyer/dashboard',
   CASES: '/lawyer/cases',
+  FILE_CASE: '/lawyer/file-case',
   APPOINTMENTS: '/lawyer/appointments',
   MESSAGES: '/lawyer/messages',
   PROFILE: '/lawyer/profile',
   SETTINGS: '/lawyer/settings',
+  INVOICES: '/lawyer/invoices',
+  JUSTICE_AI: '/lawyer/justice-ai',
 };

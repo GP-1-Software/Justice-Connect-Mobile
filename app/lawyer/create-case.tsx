@@ -1,8 +1,8 @@
 import WebViewScreen from '@/components/WebViewScreen';
-import { LAWYER_ROUTES, getWebViewUrl } from '@/config/webview.config';
 
 export default function LawyerCreateCase() {
-  const webUrl = getWebViewUrl(LAWYER_ROUTES.FILE_CASE);
+  // Direct URL - no config complications
+  const webUrl = 'https://justice-connect-delta.vercel.app/lawyer/file-case?mobile=true&hideNav=true';
   
   return <WebViewScreen url={webUrl} title="تقديم دعوى جديدة" showHeader={false} />;
 }

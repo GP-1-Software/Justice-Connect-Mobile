@@ -5,7 +5,12 @@ import Constants from 'expo-constants';
  * This automatically detects the computer's IP address when running in development
  */
 export function getApiBaseUrl(): string {
-  // If EXPO_PUBLIC_API_URL is set in .env, use it
+  // First check app.json extra (for production builds)
+  if (Constants.expoConfig?.extra?.EXPO_PUBLIC_API_URL) {
+    return Constants.expoConfig.extra.EXPO_PUBLIC_API_URL;
+  }
+  
+  // Then check .env (for development)
   if (process.env.EXPO_PUBLIC_API_URL) {
     return process.env.EXPO_PUBLIC_API_URL;
   }
@@ -25,7 +30,12 @@ export function getApiBaseUrl(): string {
  * Get the Frontend base URL dynamically
  */
 export function getFrontendUrl(): string {
-  // If EXPO_PUBLIC_FRONTEND_URL is set in .env, use it
+  // First check app.json extra (for production builds)
+  if (Constants.expoConfig?.extra?.EXPO_PUBLIC_FRONTEND_URL) {
+    return Constants.expoConfig.extra.EXPO_PUBLIC_FRONTEND_URL;
+  }
+  
+  // Then check .env (for development)
   if (process.env.EXPO_PUBLIC_FRONTEND_URL) {
     return process.env.EXPO_PUBLIC_FRONTEND_URL;
   }

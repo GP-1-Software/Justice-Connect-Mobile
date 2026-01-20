@@ -1,16 +1,62 @@
 import WebViewScreen from "@/components/WebViewScreen";
 import { useTheme } from "@/contexts/ThemeContext";
+import { supabase } from "@/lib/supabase";
 import { FRONTEND_URL } from "@/utils/apiConfig";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useFocusEffect } from "expo-router";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
 
 export default function LawyerCases() {
   const { colors } = useTheme();
-  // Use state to force re-render with new timestamp on each focus
   const [key, setKey] = useState(Date.now());
+  const [lawyerId, setLawyerId] = useState<number | null>(null);
 
-  // Update key (and thus URL) every time the screen is focused
+  // Load lawyer ID on mount
+  useEffect(() => {
+    const loadLawyerId = async () => {
+      try {
+        const userJson = await AsyncStorage.getItem("user");
+        if (userJson) {
+          const user = JSON.parse(userJson);
+          if (user.lawyer_id) {
+            setLawyerId(user.lawyer_id);
+          }
+        }
+      } catch (error) {
+        console.error("Error loading lawyer ID:", error);
+      }
+    };
+    loadLawyerId();
+  }, []);
+
+  // Realtime subscription for case updates
+  useEffect(() => {
+    if (!lawyerId) return;
+
+    const channel = supabase
+      .channel("lawyer-cases-realtime")
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "cases",
+          filter: `assigned_lawyer_id=eq.${lawyerId}`,
+        },
+        () => {
+          // Refresh WebView when any case is updated
+          setKey(Date.now());
+        },
+      )
+      .subscribe();
+
+    return () => {
+      channel.unsubscribe();
+    };
+  }, [lawyerId]);
+
+  // Update key when screen is focused
   useFocusEffect(
     useCallback(() => {
       setKey(Date.now());

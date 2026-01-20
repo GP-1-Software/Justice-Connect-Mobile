@@ -325,15 +325,15 @@ export default function FileCaseNative() {
       if (response.ok) {
         const result = JSON.parse(responseText);
         Alert.alert("نجاح", "تم تقديم اللائحة بنجاح إلى قلم المحكمة ✅", [
-          { 
-            text: "حسناً", 
+          {
+            text: "حسناً",
             onPress: () => {
               if (isLinkedCase && params.caseId) {
                 router.push(`/lawyer/cases`);
               } else {
-                router.push('/lawyer/cases');
+                router.push("/lawyer/cases");
               }
-            }
+            },
           },
         ]);
       } else {

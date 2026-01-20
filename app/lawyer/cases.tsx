@@ -1,17 +1,30 @@
-import WebViewScreen from '@/components/WebViewScreen';
-import { useTheme } from '@/contexts/ThemeContext';
-import { FRONTEND_URL } from '@/utils/apiConfig';
-import { StyleSheet, View } from 'react-native';
+import WebViewScreen from "@/components/WebViewScreen";
+import { useTheme } from "@/contexts/ThemeContext";
+import { FRONTEND_URL } from "@/utils/apiConfig";
+import { useFocusEffect } from "expo-router";
+import { useCallback, useState } from "react";
+import { StyleSheet, View } from "react-native";
 
 export default function LawyerCases() {
   const { colors } = useTheme();
-  const webUrl = FRONTEND_URL + '/lawyer/cases?mobile=true&hideNav=true';
-  
+  // Use state to force re-render with new timestamp on each focus
+  const [key, setKey] = useState(Date.now());
+
+  // Update key (and thus URL) every time the screen is focused
+  useFocusEffect(
+    useCallback(() => {
+      setKey(Date.now());
+    }, []),
+  );
+
+  const webUrl = `${FRONTEND_URL}/lawyer/cases?mobile=true&hideNav=true&t=${key}`;
+
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
-      <WebViewScreen 
-        url={webUrl} 
-        title="قضاياي" 
+      <WebViewScreen
+        key={key}
+        url={webUrl}
+        title="قضاياي"
         showHeader={false}
         customStyles={styles.floatingButton}
       />

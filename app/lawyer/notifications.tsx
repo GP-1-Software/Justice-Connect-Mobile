@@ -134,8 +134,9 @@ export default function NotificationsPage() {
         // Map appointment detail URLs to appointments list
         targetUrl = "/lawyer/appointments";
       } else if (targetUrl.includes("/lawyer/cases/")) {
-        // Map case detail URLs to cases list
-        targetUrl = "/lawyer/cases";
+        // Keep case detail URL - open WebView with specific case
+        // Format: /lawyer/cases/{caseId} - WebView will handle it
+        targetUrl = targetUrl; // Keep the full URL with case ID
       } else if (targetUrl.includes("/court-clerk/")) {
         // Map court clerk notifications to cases (as they're usually case-related)
         targetUrl = "/lawyer/cases";

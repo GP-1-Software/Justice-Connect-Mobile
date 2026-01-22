@@ -134,8 +134,9 @@ export default function NotificationsPage() {
         // Map appointment detail URLs to appointments list
         targetUrl = "/client/appointments";
       } else if (targetUrl.includes("/client/cases/")) {
-        // Map case detail URLs to cases list
-        targetUrl = "/client/cases";
+        // Keep case detail URL - open WebView with specific case
+        // Format: /client/cases/{caseId} - WebView will handle it
+        targetUrl = targetUrl; // Keep the full URL with case ID
       } else if (!targetUrl.startsWith("/client/")) {
         // Ensure all routes start with /client/
         targetUrl = targetUrl.replace(/^\//, "/client/");

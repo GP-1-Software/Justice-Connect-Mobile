@@ -63,7 +63,7 @@ export default function LawyerCases() {
     }, []),
   );
 
-  const webUrl = `${FRONTEND_URL}/lawyer/cases?mobile=true&hideNav=true&t=${key}`;
+  const webUrl = `${FRONTEND_URL}/lawyer/cases?mobile=true&hideNav=true&cache=reload&t=${key}`;
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>

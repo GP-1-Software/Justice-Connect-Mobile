@@ -63,7 +63,7 @@ export default function ClientCases() {
   return (
     <WebViewScreen
       key={key}
-      url={`${getWebViewUrl(CLIENT_ROUTES.CASES)}&t=${key}`}
+      url={`${getWebViewUrl(CLIENT_ROUTES.CASES)}&t=${key}&cache=reload`}
       title="My Cases"
       showHeader={false}
     />

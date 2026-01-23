@@ -757,9 +757,9 @@ export default function WebViewScreen({
         scalesPageToFit={true}
         mixedContentMode="compatibility"
         allowsBackForwardNavigationGestures={enableWebNavigation}
-        // تحسينات الأداء
-        cacheEnabled={true}
-        cacheMode="LOAD_CACHE_ELSE_NETWORK"
+        // Disable caching to always get fresh data
+        cacheEnabled={false}
+        incognito={true}
         androidLayerType="hardware"
       />
 
